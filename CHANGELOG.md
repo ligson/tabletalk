@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.11 - 2026-12-29 16:05 UTC
+
+- ci: fetch Blood packages before release builds
+
 ## 0.5.10 - 2026-12-29 15:57 UTC
 
 - fix: ignore release notes artifact
