@@ -1,8 +1,13 @@
 # Changelog
 
+## 0.5.17 - 2026-12-29 16:51 UTC
+
+- 支持推送同名标签触发测试发布，修复发布仓库定位和更新说明占位问题。
+- 恢复 macOS ARM64 构建。附件为测试压缩包，非 macOS 版本暂缺原生图片与声音，尚无 APK 或网页应用。
+
 ## 0.5.16 - 2026-12-29 16:45 UTC
 
-- 等待下一次发布。
+- 移除不可用的 macOS 14 运行环境，保留本地构建。
 
 ## 0.5.15 - 2026-12-29 16:40 UTC
 
@@ -12,9 +17,14 @@
 
 - 修复发布工作流中的 LLVM 链接器探测，改进 macOS、WebAssembly、Windows 和 Android 构建环境配置。
 
-## Unreleased
+## 0.5.13 - 2026-12-29 16:23 UTC
 
-- 等待下一次发布。
+- ci: support portable release targets
+
+## 0.5.12 - 2026-12-30 00:20 UTC
+
+- 为非 macOS 目标增加无媒体依赖的 FFI 桩函数，允许 Linux、Windows、WebAssembly 和 Android 继续构建游戏核心。
+- 将发布矩阵的 macOS 目标调整为 macOS x64，并允许新发布运行自动取消仍在排队的旧运行。
 
 ## 0.5.11 - 2026-12-29 16:05 UTC
 
@@ -29,13 +39,6 @@
 
 - ci: automate versioned GitHub releases
 - chore: initialize tabletalk project
-
-本文件记录 tabletalk 手谈的设计与实现变更。时间统一使用 UTC。
-
-## 0.5.12 - 2026-12-30 00:20 UTC
-
-- 为非 macOS 目标增加无媒体依赖的 FFI 桩函数，允许 Linux、Windows、WebAssembly 和 Android 继续构建游戏核心。
-- 将发布矩阵的 macOS 目标调整为 macOS x64，并允许新发布运行自动取消仍在排队的旧运行。
 
 ## 0.5.8 - 2026-12-29 15:50 UTC
 

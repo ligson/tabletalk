@@ -68,8 +68,8 @@ def unreleased_section(text: str) -> tuple[str | None, str]:
     if not match:
         return None, text
     body = match.group(1).strip()
-    replacement = "## Unreleased\n\n- 等待下一次发布。\n\n"
-    return body or "- 持续改进项目功能和文档。", text[: match.start()] + replacement + text[match.end() :]
+    replacement = ""
+    return (body if body and body != "- 等待下一次发布。" else None), text[: match.start()] + replacement + text[match.end() :]
 
 
 def prepare(requested: str | None) -> tuple[str, str]:
@@ -80,7 +80,7 @@ def prepare(requested: str | None) -> tuple[str, str]:
         raise RuntimeError("package.blood does not contain a version")
 
     candidates = [version_tuple(package_match.group(1))]
-    candidates.extend(versions_in(changelog_text))
+    candidates.extend(version_tuple(v) for v in re.findall(r"(?m)^## (v?\d+\.\d+\.\d+) ", changelog_text))
     candidates.extend(git_versions())
     current = max(candidates)
     target = version_tuple(requested) if requested else (current[0], current[1], current[2] + 1)
@@ -111,9 +111,20 @@ def prepare(requested: str | None) -> tuple[str, str]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--version", help="explicit version, without or with a leading v")
+    parser.add_argument("--existing-tag")
     parser.add_argument("--github-output", help="GitHub Actions output file")
     args = parser.parse_args()
-    tag, notes = prepare(args.version)
+    if args.existing_tag:
+        tag = version_text(version_tuple(args.existing_tag))
+        if tag != args.existing_tag or f'version: "{tag}"' not in PACKAGE.read_text():
+            raise RuntimeError("version and tag mismatch")
+        section = re.search(r"(?ms)^## " + re.escape(tag) + r" - [^\n]+\n(.*?)(?=^## |\Z)", CHANGELOG.read_text())
+        if not section or not section[1].strip():
+            raise RuntimeError("missing changelog entry")
+        notes = ROOT / "release-notes.md"
+        notes.write_text(f"# tabletalk {tag}\n\n{section[1].strip()}\n", encoding="utf-8")
+    else:
+        tag, notes = prepare(args.version)
     if args.github_output:
         with Path(args.github_output).open("a", encoding="utf-8") as output:
             output.write(f"tag={tag}\nversion={tag}\nnotes={notes}\n")

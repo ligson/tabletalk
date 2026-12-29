@@ -1,6 +1,8 @@
 name: Release tabletalk
 
 on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
       version:
@@ -13,7 +15,7 @@ permissions:
 
 concurrency:
   group: tabletalk-release
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   BLOOD_VERSION: 0.0.25
@@ -38,13 +40,16 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          if [ -n "$RELEASE_VERSION" ]; then
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            python3 tools/release.py --existing-tag "$GITHUB_REF_NAME" --github-output "$GITHUB_OUTPUT"
+          elif [ -n "$RELEASE_VERSION" ]; then
             python3 tools/release.py --version "$RELEASE_VERSION" --github-output "$GITHUB_OUTPUT"
           else
             python3 tools/release.py --github-output "$GITHUB_OUTPUT"
           fi
 
       - name: Commit version and changelog
+        if: github.event_name == 'workflow_dispatch'
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
@@ -54,7 +59,7 @@ jobs:
           git add package.blood CHANGELOG.md
           git commit -m "chore(release): v${VERSION}"
           git tag "${VERSION}"
-          git push origin "HEAD:${GITHUB_REF_NAME}" "${VERSION}"
+          git push --atomic origin "HEAD:${GITHUB_REF_NAME}" "${VERSION}"
 
       - name: Upload release notes
         uses: actions/upload-artifact@v4
@@ -66,10 +71,15 @@ jobs:
   build:
     name: Build ${{ matrix.target }}
     needs: prepare
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         include:
+          - target: macos-arm64
+            runner: macos-latest
+            experimental: true
           - target: linux-x64
             runner: ubuntu-24.04
             experimental: false
@@ -178,12 +188,22 @@ jobs:
 
       - name: Create GitHub Release
         env:
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
           mapfile -t files < <(find artifacts -type f -name '*.tar.gz' -print)
-          test "${#files[@]}" -gt 0
-          gh release create "$TAG" "${files[@]}" \
+          test -s "artifacts/tabletalk-$TAG-linux-x64.tar.gz"
+          flags=(--verify-tag)
+          if [[ "$GITHUB_EVENT_NAME" == push || ${#files[@]} -lt 5 ]]; then
+            flags+=(--prerelease)
+          fi
+          printf '\n## 本次构建包\n' >> release-notes/release-notes.md
+          for file in "${files[@]}"; do
+            tar -tzf "$file" > /dev/null
+            printf -- '- %s\n' "${file##*/}" >> release-notes/release-notes.md
+          done
+          gh release create "$TAG" "${flags[@]}" "${files[@]}" \
             --title "tabletalk $TAG" \
             --notes-file release-notes/release-notes.md

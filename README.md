@@ -48,7 +48,7 @@
 
 ## 当前进度
 
-当前功能版本是 **0.5.14**。仓库目前提供可运行的 macOS 原生离线版本，文档修订版本是 **0.5.14**。
+当前开发版本见 [package.blood](package.blood)，可下载版本见 [GitHub Releases](https://github.com/ligson/tabletalk/releases)。macOS 支持原生离线运行。
 
 | 游戏 | 已实现内容 |
 | --- | --- |
@@ -81,9 +81,9 @@ blood build tabletalk.main -o tabletalk
 
 在 GitHub 仓库的 **Actions → Release tabletalk → Run workflow** 中触发发布。版本输入留空时，流程会读取 `package.blood`、`CHANGELOG.md` 和已有标签中的最高版本，并自动递增修订号。也可以填写一个明确的语义化版本。
 
-发布流程会依次完成版本文件更新、Changelog 记录、提交、同名 Git 标签、Blood 多目标构建和 GitHub Release。当前 Release 至少附带已验证的 Linux 原生包，Windows、WebAssembly 和 Android 任务仍会记录构建状态，其中实验性目标失败不会阻塞 Release。macOS 继续通过本地原生构建维护，WebAssembly 和 Android 还需要后续补充网页壳和 Android 应用封装才能进入最终分发渠道。
+手动发布会提交版本和变更记录，并创建同名标签。直接推送数字版本标签也能触发构建，默认生成预发布版。发布说明优先使用 CHANGELOG 中的更新内容。
 
-Linux 目标失败时 Release 不会创建。实验性目标失败会保留在 Actions 日志中，方便跟踪 Blood 跨平台支持进度。
+Linux x64 必须通过测试并生成压缩包。macOS、Windows、WebAssembly 和 Android 会尝试构建。缺少任一目标时仅发布预发布版，实际可下载的平台以附件为准。非 macOS 版本暂未接入原生图片和声音。Web 和 Android 仍需网页宿主和 APK 封装。
 
 ## 技术栈
 
