@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.10 - 2026-12-29 15:57 UTC
+
+- fix: ignore release notes artifact
+- fix: upload release notes artifact
+
 ## 0.5.9 - 2026-12-29 15:52 UTC
 
 - ci: automate versioned GitHub releases
