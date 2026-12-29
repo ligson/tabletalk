@@ -70,8 +70,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: macos-x64
-            runner: macos-13
+          - target: macos-arm64
+            runner: macos-14
           - target: linux-x64
             runner: ubuntu-24.04
           - target: windows-x64
@@ -101,18 +101,30 @@ jobs:
         if: matrix.target == 'wasm32-unknown' || matrix.target == 'windows-x64'
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld
+          sudo apt-get install -y clang lld llvm
+          # Ubuntu packages can install versioned LLVM binaries only. Blood
+          # accepts an explicit linker path, so resolve the installed binary.
+          wasm_ld="$(command -v wasm-ld || true)"
+          if [ -z "$wasm_ld" ]; then
+            wasm_ld="$(find /usr/bin /usr/lib/llvm-* -type f -name 'wasm-ld*' -perm -111 2>/dev/null | sort -V | tail -1)"
+          fi
+          if [ -n "$wasm_ld" ]; then
+            echo "BLOOD_WASM_LD=$wasm_ld" >> "$GITHUB_ENV"
+          fi
 
       - name: Install Android NDK
         if: matrix.target == 'android-arm64'
         uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018"
 
       - name: Configure Android NDK
         if: matrix.target == 'android-arm64'
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --sdk_root="${ANDROID_HOME}" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
           echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
       - name: Check and test game rules
