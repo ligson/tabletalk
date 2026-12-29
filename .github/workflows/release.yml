@@ -171,6 +171,9 @@ jobs:
   publish:
     name: Publish GitHub Release
     needs: [prepare, build]
+    # A cancelled runner can cancel the matrix despite continue-on-error.
+    # Explicit workflow cancellations still stop publication.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build.result != 'failure' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Download release notes
