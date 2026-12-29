@@ -16,6 +16,11 @@
 
 本文件记录 tabletalk 手谈的设计与实现变更。时间统一使用 UTC。
 
+## 0.5.12 - 2026-12-30 00:20 UTC
+
+- 为非 macOS 目标增加无媒体依赖的 FFI 桩函数，允许 Linux、Windows、WebAssembly 和 Android 继续构建游戏核心。
+- 将发布矩阵的 macOS 目标调整为 macOS x64，并允许新发布运行自动取消仍在排队的旧运行。
+
 ## 0.5.8 - 2026-12-29 15:50 UTC
 
 - 新增手动触发的 GitHub Actions 发布流程，自动递增版本、更新 `package.blood`、整理 Changelog、提交版本标签并创建 GitHub Release。
