@@ -2,7 +2,7 @@
 
 ## 0.5.15 - 2026-12-29 16:40 UTC
 
-- 将无法在当前 Blood 版本完成链接的 Windows、WebAssembly、Android 和 macOS 目标标记为实验性任务，避免阻塞已验证的 Linux Release。
+- 将无法在当前 Blood 版本完成链接的 Windows、WebAssembly 和 Android 目标标记为实验性任务，避免阻塞已验证的 Linux Release。
 
 ## 0.5.14 - 2026-12-29 16:34 UTC
 

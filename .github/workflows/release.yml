@@ -70,9 +70,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: macos-arm64
-            runner: macos-14
-            experimental: true
           - target: linux-x64
             runner: ubuntu-24.04
             experimental: false
