@@ -6,7 +6,7 @@
 
 ## Unreleased
 
-- 等待下一次发布。
+- 将无法在当前 Blood 版本完成链接的 Windows、WebAssembly、Android 和 macOS 目标标记为实验性任务，避免阻塞已验证的 Linux Release。
 
 ## 0.5.11 - 2026-12-29 16:05 UTC
 

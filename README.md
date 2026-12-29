@@ -48,7 +48,7 @@
 
 ## 当前进度
 
-当前功能版本是 **0.5.12**。仓库目前提供可运行的 macOS 原生离线版本，文档修订版本是 **0.5.12**。
+当前功能版本是 **0.5.14**。仓库目前提供可运行的 macOS 原生离线版本，文档修订版本是 **0.5.14**。
 
 | 游戏 | 已实现内容 |
 | --- | --- |
@@ -81,9 +81,9 @@ blood build tabletalk.main -o tabletalk
 
 在 GitHub 仓库的 **Actions → Release tabletalk → Run workflow** 中触发发布。版本输入留空时，流程会读取 `package.blood`、`CHANGELOG.md` 和已有标签中的最高版本，并自动递增修订号。也可以填写一个明确的语义化版本。
 
-发布流程会依次完成版本文件更新、Changelog 记录、提交、同名 Git 标签、Blood 多目标构建和 GitHub Release。每个 Release 会附带 macOS、Linux、Windows 原生包以及 WebAssembly、Android 构建目标包，Release Notes 取自该版本的 `CHANGELOG.md` 内容。WebAssembly 和 Android 目前是编译产物，还需要后续补充网页壳和 Android 应用封装才能进入最终分发渠道。
+发布流程会依次完成版本文件更新、Changelog 记录、提交、同名 Git 标签、Blood 多目标构建和 GitHub Release。当前 Release 至少附带已验证的 Linux 原生包，macOS、Windows、WebAssembly 和 Android 任务仍会记录构建状态，其中实验性目标失败不会阻塞 Release。WebAssembly 和 Android 还需要后续补充网页壳和 Android 应用封装才能进入最终分发渠道。
 
-如果构建矩阵中的任何目标失败，Release 不会创建。版本提交和标签可能已经推送，此时修复构建问题后应删除失败标签，再重新运行发布流程。
+Linux 目标失败时 Release 不会创建。实验性目标失败会保留在 Actions 日志中，方便跟踪 Blood 跨平台支持进度。
 
 ## 技术栈
 
