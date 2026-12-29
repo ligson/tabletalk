@@ -60,7 +60,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-notes
-          path: .release-notes.md
+          path: release-notes.md
           if-no-files-found: error
 
   build:
@@ -167,4 +167,4 @@ jobs:
           test "${#files[@]}" -gt 0
           gh release create "$TAG" "${files[@]}" \
             --title "tabletalk $TAG" \
-            --notes-file release-notes/.release-notes.md
+            --notes-file release-notes/release-notes.md

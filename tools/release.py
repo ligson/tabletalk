@@ -103,7 +103,7 @@ def prepare(requested: str | None) -> tuple[str, str]:
     changelog_text = marker + entry + changelog_text[len(marker) :]
     PACKAGE.write_text(package_text, encoding="utf-8")
     CHANGELOG.write_text(changelog_text, encoding="utf-8")
-    notes = ROOT / ".release-notes.md"
+    notes = ROOT / "release-notes.md"
     notes.write_text(f"# tabletalk {tag}\n\n{body.strip()}\n", encoding="utf-8")
     return tag, str(notes)
 
