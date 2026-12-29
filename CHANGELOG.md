@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.13 - 2026-12-29 16:23 UTC
+
+- ci: support portable release targets
+
 ## 0.5.11 - 2026-12-29 16:05 UTC
 
 - ci: fetch Blood packages before release builds
