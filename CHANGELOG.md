@@ -1,12 +1,16 @@
 # Changelog
 
+## 0.5.15 - 2026-12-29 16:40 UTC
+
+- 将无法在当前 Blood 版本完成链接的 Windows、WebAssembly、Android 和 macOS 目标标记为实验性任务，避免阻塞已验证的 Linux Release。
+
 ## 0.5.14 - 2026-12-29 16:34 UTC
 
 - 修复发布工作流中的 LLVM 链接器探测，改进 macOS、WebAssembly、Windows 和 Android 构建环境配置。
 
 ## Unreleased
 
-- 将无法在当前 Blood 版本完成链接的 Windows、WebAssembly、Android 和 macOS 目标标记为实验性任务，避免阻塞已验证的 Linux Release。
+- 等待下一次发布。
 
 ## 0.5.11 - 2026-12-29 16:05 UTC
 
