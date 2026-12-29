@@ -2,6 +2,12 @@
 
 本文件记录 tabletalk 手谈的设计与实现变更。时间统一使用 UTC。
 
+## 0.5.8 - 2026-12-29 15:50 UTC
+
+- 新增手动触发的 GitHub Actions 发布流程，自动递增版本、更新 `package.blood`、整理 Changelog、提交版本标签并创建 GitHub Release。
+- 发布流程接入 Blood 官方 toolchain，构建 macOS、Linux、Windows、WebAssembly 和 Android 目标包。
+- 每个版本的 Release Notes 来源于 `CHANGELOG.md`，构建包包含对应版本的资源、文档和程序文件。
+
 ## 0.5.7 - 2026-12-29 15:20 UTC
 
 - 移除 README 和运行说明中的个人电脑 Blood 安装路径，改用通用的 `PATH` 命令示例。

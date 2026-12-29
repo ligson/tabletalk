@@ -1,0 +1,170 @@
+name: Release tabletalk
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional semantic version. Leave empty to increment the highest existing patch version."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tabletalk-release
+  cancel-in-progress: false
+
+env:
+  BLOOD_VERSION: 0.0.25
+
+jobs:
+  prepare:
+    name: Prepare version and tag
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Prepare release metadata
+        id: release
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "$RELEASE_VERSION" ]; then
+            python3 tools/release.py --version "$RELEASE_VERSION" --github-output "$GITHUB_OUTPUT"
+          else
+            python3 tools/release.py --github-output "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit version and changelog
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.blood CHANGELOG.md
+          git commit -m "chore(release): v${VERSION}"
+          git tag "${VERSION}"
+          git push origin "HEAD:${GITHUB_REF_NAME}" "${VERSION}"
+
+      - name: Upload release notes
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: .release-notes.md
+          if-no-files-found: error
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: macos-arm64
+            runner: macos-14
+          - target: linux-x64
+            runner: ubuntu-24.04
+          - target: windows-x64
+            runner: windows-2025
+          - target: wasm32-unknown
+            runner: ubuntu-24.04
+          - target: android-arm64
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          fetch-depth: 1
+
+      - name: Install Blood
+        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.26
+        with:
+          version: ${{ env.BLOOD_VERSION }}
+
+      - name: Install WebAssembly linker
+        if: matrix.target == 'wasm32-unknown'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+
+      - name: Install Android NDK
+        if: matrix.target == 'android-arm64'
+        uses: android-actions/setup-android@v3
+
+      - name: Configure Android NDK
+        if: matrix.target == 'android-arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Check and test game rules
+        if: matrix.target == 'macos-arm64' || matrix.target == 'linux-x64' || matrix.target == 'windows-x64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          blood check --all-errors
+          blood test --show-output
+
+      - name: Build target package
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p "dist/tabletalk-${TARGET}"
+          output="dist/tabletalk-${TARGET}/tabletalk-${TARGET}"
+          blood build tabletalk.main --target "$TARGET" -o "$output"
+          cp -R assets README.md CHANGELOG.md doc "dist/tabletalk-${TARGET}/"
+          tar -czf "tabletalk-${VERSION}-${TARGET}.tar.gz" -C dist "tabletalk-${TARGET}"
+
+      - name: Upload target package
+        uses: actions/upload-artifact@v4
+        with:
+          name: tabletalk-${{ matrix.target }}
+          path: tabletalk-*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download release notes
+        uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes
+
+      - name: Download installation packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tabletalk-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find artifacts -type f -name '*.tar.gz' -print)
+          test "${#files[@]}" -gt 0
+          gh release create "$TAG" "${files[@]}" \
+            --title "tabletalk $TAG" \
+            --notes-file release-notes/.release-notes.md
