@@ -1,6 +1,6 @@
 Package {
     name: "tabletalk"
-    version: "0.5.15"
+    version: "0.5.16"
     caps: [.Clock]
     entry: "tabletalk.main"
     ffi: .Some { value: Ffi {
