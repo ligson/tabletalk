@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.5.14 - 2026-12-29 16:34 UTC
 
 - 修复发布工作流中的 LLVM 链接器探测，改进 macOS、WebAssembly、Windows 和 Android 构建环境配置。
+
+## Unreleased
+
+- 等待下一次发布。
 
 ## 0.5.11 - 2026-12-29 16:05 UTC
 
