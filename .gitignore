@@ -57,7 +57,7 @@ env/
 *.mobileprovision
 local-config.*
 secrets.*
-.release-notes.md
+release-notes.md
 
 # 本地数据库和运行时数据
 *.sqlite
