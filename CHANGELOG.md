@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.9 - 2026-12-29 15:52 UTC
+
+- ci: automate versioned GitHub releases
+- chore: initialize tabletalk project
+
 本文件记录 tabletalk 手谈的设计与实现变更。时间统一使用 UTC。
 
 ## 0.5.8 - 2026-12-29 15:50 UTC
