@@ -1,0 +1,72 @@
+namespace tabletalk
+
+extern service TableMedia {
+    fn xq_images(mut data: [u8]) -> bool = "tt_xq_images"
+    fn images(mut data: [u8]) -> bool = "tt_images"
+    fn call(tile: u64) -> bool = "tt_call"
+}
+
+fn load_table(mut sh: ui.Window, mut s: State) needs { TableMedia, ui.WindowHost } {
+    let stride = 64u64 * 92 * 4
+    let end = stride * 34
+    let back = end + 1604 * 784 * 4
+    let size = back + 52 * 72 * 4
+    let data = Vec.filled<u8>(size, 0u8)
+    if !TableMedia.images(mut data.items.slice_mut(0, size)) { return }
+    let bytes = data.view_of()
+    for i in 0..34u64 {
+        s.art[i] = sh.upload_image(bytes[i*stride..(i+1)*stride], 64, 92)
+    }
+    s.art[34] = sh.upload_image(bytes[end..back], 1604, 784)
+    s.art[35] = sh.upload_image(bytes[back..size], 52, 72)
+}
+
+fn load_xiangqi(mut sh: ui.Window, mut s: State) needs { TableMedia, ui.WindowHost } {
+    let start = 1000u64 * 1104 * 4
+    let stride = 104u64 * 104 * 4
+    let size = start + stride * 14
+    let data = Vec.filled<u8>(size, 0u8)
+    if !TableMedia.xq_images(mut data.items.slice_mut(0, size)) { return }
+    let bytes = data.view_of()
+    s.xq_art[0] = sh.upload_image(bytes[0..start], 1000, 1104)
+    for i in 0..14u64 {
+        let offset = start+i*stride
+        s.xq_art[i+1] = sh.upload_image(bytes[offset..offset+stride],104,104)
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.Unsafe } {
+        provide { TableMedia, ui.WindowHost, std.sys.Clock.Live } {
+            let sh = ui.Window.open(850.0, 650.0, "tabletalk 手谈", .Dark, .Standard {})
+            if !sh.is_open() { return 2u8 }
+            defer sh.close()
+            let s = State { mahjong: Mahjong { seed: std.sys.Clock.wall().ns.to_u64() } }
+            load_table(mut sh, mut s)
+            load_xiangqi(mut sh, mut s)
+            let scene = ui.Scene.open<Msg>(512, 850.0, 650.0)
+            let ev = std.buf.filled<ui.engine.HostEvent>(32, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+            let text = ui.OutlineText { advance: 8.5 }
+            loop {
+                let xq_before = s.xq_serial
+                let before = s.serial
+                let audible = !s.muted && s.screen == .Mahjong && s.mahjong.phase == .Announce
+                let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0, 32)
+                if !sh.poll_inputs_with(16, mut into, mut scene, mut s, text, draw, on) { break }
+                if s.screen == .Mahjong && !s.muted && s.mahjong.phase == .Announce {
+                    if before != s.serial { s.sound_failed = !TableMedia.call(s.mahjong.last + (s.mahjong.seat % 2) * 34) }
+                } else if audible { let _ = TableMedia.call(68) }
+                if s.screen == .Xiangqi && !s.muted && xq_before != s.xq_serial {
+                    let sound = if s.xq_effect == .Select { 69u64 } else if s.xq_effect == .Move { 70u64 } else { 71u64 }
+                    s.sound_failed = !TableMedia.call(sound)
+                }
+                let kind = scene.step_host_with(s, mut sh, draw)
+                if !(kind is ui.engine.FrameKind.Idle) || sh.has_pending_submit() {
+                    let active = scene.wants_frame()
+                    let _ = sh.present(mut scene, kind, active)
+                }
+            }
+            0u8
+        }
+    }
+}

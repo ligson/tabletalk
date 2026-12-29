@@ -1,0 +1,168 @@
+namespace tabletalk
+
+test "mahjong deal and complete rounds conserve every tile" {
+    let m = Mahjong {}
+    for round in 0..60u64 {
+        mj_deal(mut m)
+        assert m.head == 53
+        for p in 0..4u64 {
+            let n: u64 = 0
+            for t in m.hands[p].tiles { n += t.to_u64() }
+            assert n == (if p == 0 { 14u64 } else { 13u64 })
+        }
+        for step in 0..160u64 {
+            let pool = [0u8; 34]
+            for i in m.head..m.tail { pool[m.wall[i].to_u64()] += 1 }
+            for p in 0..4u64 {
+                let h = m.hands[p]
+                for i in 0..34u64 { pool[i] += h.tiles[i] + h.sets[i] }
+                for j in 0..h.count { pool[h.river[j].to_u64()] += 1 }
+            }
+            for n in pool { assert n == 4 }
+            if m.phase == .Win || m.phase == .Draw { break }
+            if m.phase == .Announce { mj_next(mut m) } else if m.phase == .React {
+                if mj_hu(m.hands[0], m.last) { mj_act(mut m, .Hu) }
+                else if mj_kong(m, m.last) { let i = m.last; mj_act(mut m, .Kong(i)) }
+                else if mj_pong(m, 0) && step % 2 == 0 { mj_act(mut m, .Pong) }
+                else { mj_act(mut m, .Pass) }
+            } else {
+                assert m.seat == 0
+                let i = mj_discard_choice(m.hands[0])
+                mj_act(mut m, .Drop(i))
+            }
+        }
+        assert m.wins + m.losses + m.draws == round + 1
+    }
+}
+
+test "mahjong self made sequences win but cannot cross suits or use winds" {
+    let h = MjHand {}
+    h.sets[27] = 3
+    h.sets[28] = 4
+    h.sets[29] = 3
+    h.tiles[33] = 2
+    h.tiles[7] = 1
+    h.tiles[8] = 1
+    assert mj_hu(h, 6)
+    assert !mj_hu(h, 9)
+    h.tiles[7] = 0
+    h.tiles[8] = 0
+    h.tiles[30] = 1
+    h.tiles[31] = 1
+    assert !mj_hu(h, 32)
+}
+
+test "mahjong no chow and pong without drawing" {
+    let m = Mahjong { seat: 3 }
+    m.hands[3].tiles[2] = 1
+    m.hands[0].tiles[0] = 1
+    m.hands[0].tiles[1] = 1
+    mj_drop(mut m, 2)
+    mj_resolve(mut m, false)
+    assert m.phase == .Play && m.head == 1
+    m.seat = 3
+    m.hands[3].tiles[5] = 1
+    m.hands[0].tiles[5] = 2
+    mj_drop(mut m, 5)
+    mj_resolve(mut m, false)
+    assert m.phase == .React
+    mj_act(mut m, .Pong)
+    assert m.hands[0].sets[5] == 3 && m.head == 1 && m.drawn == MJ_NONE
+}
+
+test "mahjong three kong variants draw from tail" {
+    let m = Mahjong { seat: 2 }
+    m.hands[2].tiles[9] = 1
+    m.hands[0].tiles[9] = 3
+    mj_drop(mut m, 9)
+    mj_act(mut m, .Kong(9))
+    assert m.hands[0].sets[9] == 4 && m.tail == 135
+    m.hands[0].tiles[5] = 4
+    mj_act(mut m, .Kong(5))
+    assert m.hands[0].sets[5] == 4 && m.tail == 134
+    m.hands[0].sets[6] = 3
+    m.hands[0].tiles[6] = 1
+    mj_act(mut m, .Kong(6))
+    assert m.hands[0].sets[6] == 4 && m.tail == 133
+}
+
+test "mahjong table lays out at desktop size" {
+    let s = State { screen: .Mahjong }
+    mj_deal(mut s.mahjong)
+    let scene = ui.Scene.open<Msg>(256, 850.0, 650.0)
+    let shell = ui.Window.headless(.Dark)
+    let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+    let root = ui.key("mahjong")
+    let .Some(hand) = scene.rect_of(root.child("hand").child("face")) else { assert false; return }
+    assert hand.x + hand.w <= 850.0 && hand.h >= 60.0
+    let .Some(footer) = scene.rect_of(root.child("footer")) else { assert false; return }
+    assert footer.y + footer.h <= 650.0
+}
+
+test "mahjong win takes precedence over pong and settles once" {
+    let m = Mahjong { seat: 1 }
+    m.hands[1].tiles[2] = 1
+    m.hands[0].tiles[2] = 2
+    for i in 0..2u64 { m.hands[2].tiles[i] = 1 }
+    for i in 9..12u64 { m.hands[2].tiles[i] = 3 }
+    m.hands[2].tiles[18] = 2
+    mj_drop(mut m, 2)
+    mj_resolve(mut m, false)
+    assert m.phase == .Win && m.winner == 2
+    mj_act(mut m, .Pong)
+    assert m.losses == 1 && m.hands[0].tiles[2] == 2
+}
+
+test "mahjong last discard can win or pass to draw" {
+    let m = Mahjong { seat: 3, head: 136 }
+    m.hands[3].tiles[33] = 1
+    m.hands[0].tiles[33] = 1
+    for i in 0..4u64 { m.hands[0].tiles[i] = 3 }
+    mj_drop(mut m, 33)
+    mj_resolve(mut m, false)
+    assert m.phase == .React
+    let other = m
+    mj_act(mut m, .Hu)
+    assert m.phase == .Win && m.wins == 1
+    mj_act(mut other, .Pass)
+    assert other.phase == .Draw && other.draws == 1
+}
+
+test "mahjong tile click announces once and stale timer cannot play a new hand" {
+    let s = State { screen: .Mahjong }
+    mj_deal(mut s.mahjong)
+    let scene = ui.Scene.open<Msg>(512, 850.0, 650.0)
+    let shell = ui.Window.headless(.Dark)
+    let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+    let id = ui.key("mahjong").child("hand").child("face")
+    let tile = s.mahjong.drawn
+    let .Some(rect) = scene.rect_of(id) else { assert false; return }
+    let x = rect.x + 26.0
+    let y = rect.y + 37.0
+    scene.input_with(mut s, .Down { x, y }, draw, on)
+    scene.input_with(mut s, .Up { x, y }, draw, on)
+    assert s.mahjong.phase == .Announce && s.mahjong.last == tile
+    assert s.serial == 1
+    ui.dispatch_with(mut scene, mut s, .ToggleSound, draw, on)
+    assert s.muted && s.serial == 1
+    ui.dispatch_with(mut scene, mut s, .Reset, draw, on)
+    let next = s.mahjong.drawn
+    ui.dispatch_with(mut scene, mut s, .MahjongAction(.Drop(next)), draw, on)
+    ui.dispatch_with(mut scene, mut s, .MjNext(1), draw, on)
+    assert s.serial == 2 && s.mahjong.last == next && s.mahjong.seat == 0
+    assert MJ_LABELS[9] == "一饼" && MJ_LABELS[18] == "一条"
+}
+
+test "mahjong concealed kong stays hidden until settlement and added kong remains visible" {
+    let m = Mahjong { seat: 1 }
+    m.hands[1].tiles[4] = 4
+    mj_upgrade(mut m, 4)
+    for j in 0..4u64 { assert mj_exposed_tile(m, 1, 4, j) == 35 }
+    m.hands[1].tiles[9] = 1
+    m.hands[1].sets[9] = 3
+    mj_upgrade(mut m, 9)
+    for j in 0..4u64 { assert mj_exposed_tile(m, 1, 9, j) == 9 }
+    m.phase = .Win
+    assert mj_exposed_tile(m, 1, 4, 1) == 4
+    assert mj_exposed_tile(m, 1, 4, 0) == 35
+}

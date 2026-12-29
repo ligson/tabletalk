@@ -1,0 +1,79 @@
+namespace tabletalk
+
+priv fn xq_label(mut v: ui.View<Msg>, size: f32, ink: u32) -> ui.StyleId {
+    v.style(ui.Style { font: ui.Font.sized(size, ui.FACE_SEMIBOLD), color: .Some(ui.Color.from_rgb(ink, 1.0)) })
+}
+
+fn draw_xiangqi(s: State, mut v: ui.View<Msg>) {
+    let g = s.xq
+    let root = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x102927,1.0)), pad: ui.Insets.xy(34.0, 24.0) })
+    let inset = v.style(ui.Style { pad: ui.Insets.all(16.0) })
+    let point = v.style(ui.Style { hover_bg: .Some(ui.Color.from_rgb(0xffefb0,0.45)), radius: 26.0 })
+    let chosen = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x006954,1.0)), radius: 26.0 })
+    let target = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xb52112,1.0)), radius: 26.0 })
+    let recent = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xfff2ae,1.0)), radius: 26.0 })
+    let dot = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x006954,1.0)), radius: 8.0 })
+    let title = xq_label(mut v, 31.0, 0xffeed2)
+    let gold = xq_label(mut v, 15.0, 0xeac086)
+    let hint = xq_label(mut v, 15.0, 0xc2d6cc)
+    let status = xq_label(mut v, 23.0, 0xfff2df)
+    let panel = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x1b403b,1.0)), radius: 12.0, pad: ui.Insets.all(18.0) })
+    let tool = v.style(ui.Style {
+        font: ui.Font.aligned(16.0, ui.FACE_MEDIUM, .Center)
+        color: .Some(ui.Color.from_rgb(0xffefd6,1.0))
+        bg: .Some(ui.Color.from_rgb(0x245049,1.0))
+        hover_bg: .Some(ui.Color.from_rgb(0x31685c,1.0))
+        radius: 8.0
+    })
+    let turn = if g.winner == 1 { "红方胜" } else if g.winner == 2 { "黑方胜" }
+        else if g.turn == 1 { "红方走棋" } else { "黑方走棋" }
+    v.row("xq", ui.Box { h: .Fill, align: .Center, gap: 36.0, style: root }) { mut v =>
+        v.stack("surface", ui.Box { w: .Fixed(500.0), h: .Fixed(552.0) }) { mut v =>
+            if s.xq_art[0].is_none() {
+                v.text("missing","无法读取 assets/xiangqi/table.rgba",hint)
+            } else {
+                v.image("wood", ui.Size { w: 500.0, h: 552.0 }, s.xq_art[0])
+                v.col("points", ui.Box { style: inset, gap: 0.0 }) { mut v =>
+                    for row in 0..10u64 {
+                        v.row_ix(row, ui.Box { gap: 0.0, h: .Fixed(52.0) }) { mut v =>
+                            for col in 0..9u64 {
+                                let i = row*9+col
+                                let p = g.board[i].to_u64()
+                                let legal = xq_legal(g.board,g.selected,i)
+                                let style = if i == g.selected { chosen } else if legal && p != 0 { target }
+                                    else if i == g.last { recent } else { point }
+                                v.col("cell$i", ui.Box { w: .Fixed(52.0), h: .Fixed(52.0), align: .Center, justify: .Center, style }) { mut v =>
+                                    v.on_click(.XiangqiCell(i))
+                                    if p != 0 {
+                                        let index = if p > 10 { p-3 } else { p }
+                                        v.image("piece",ui.Size { w: 52.0, h: 52.0 },s.xq_art[index])
+                                    } else if legal {
+                                        v.col("dot",ui.Box { w: .Fixed(15.0), h: .Fixed(15.0), style: dot }) { mut v => }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        v.col("side", ui.Box { w: .Fixed(246.0), h: .Fixed(552.0), gap: 14.0 }) { mut v =>
+            v.text("brand","手谈    /    同屏双人",gold)
+            v.text("title","中国象棋",title)
+            v.space()
+            v.col("panel",ui.Box { style: panel, gap: 12.0 }) { mut v =>
+                v.text("turn",turn,status)
+                v.text("moves","已走 ${g.moves} 手",gold)
+                if g.winner != 0 { v.text("over",if g.checked { "将死" } else { "困毙" },hint) }
+                else if g.checked { v.text("check","将军！请应将",gold) }
+                else if g.selected < 90 { v.text("pick","绿点可走，红圈可吃",hint) }
+                else { v.text("hint","先选己方棋子，再点落位",hint) }
+            }
+            v.space()
+            if s.sound_failed { v.text("error","音效播放失败",gold) }
+            v.button_box("reset","重新开始",.Fixed(246.0),.Fixed(44.0),tool,.Reset)
+            v.button_box("sound",if s.muted { "开启音效" } else { "关闭音效" },.Fixed(246.0),.Fixed(44.0),tool,.ToggleSound)
+            v.button_box("back","返回菜单",.Fixed(246.0),.Fixed(44.0),tool,.Back)
+        }
+    }
+}

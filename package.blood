@@ -1,0 +1,13 @@
+Package {
+    name: "tabletalk"
+    version: "0.5.5"
+    caps: [.Clock]
+    entry: "tabletalk.main"
+    ffi: .Some { value: Ffi {
+        symbols: ["tt_images", "tt_xq_images", "tt_call"]
+        macos: Link { c_sources: ["native/mahjong.m"], c_flags: ["-fobjc-arc"], frameworks: ["AppKit"] }
+    } }
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

@@ -1,0 +1,233 @@
+namespace tabletalk
+
+const MJ_SEATS: [str; 4] = ["东 · 你", "南家", "西家", "北家"]
+const MJ_LABELS: [str; 34] = [
+    "一万","二万","三万","四万","五万","六万","七万","八万","九万",
+    "一饼","二饼","三饼","四饼","五饼","六饼","七饼","八饼","九饼",
+    "一条","二条","三条","四条","五条","六条","七条","八条","九条",
+    "东","南","西","北","中","发","白"
+]
+
+fn mj_style(mut v: ui.View<Msg>, size: f32, ink: u32) -> ui.StyleId {
+    v.style(ui.Style { font: ui.Font.sized(size, ui.FACE_SEMIBOLD), color: .Some(ui.Color.from_rgb(ink, 1.0)) })
+}
+
+priv fn mj_picture(s: State, i: u64, w: f32, h: f32, mut v: ui.View<Msg>) {
+    if s.art[i].is_none() {
+        let ink = mj_style(mut v, 12.0, 0xffefcd)
+        v.text_box("fallback", if i < 34 { MJ_LABELS[i] } else { "▮" }, .Fixed(w), .Fixed(h), ink)
+    } else {
+        v.image("tile", ui.Size { w, h }, s.art[i])
+    }
+}
+
+priv fn mj_face(s: State, i: u64, mut v: ui.View<Msg>) {
+    let style = v.style(ui.Style {
+        hover_bg: .Some(ui.Color.from_rgb(0xffcd69u32, 1.0))
+        radius: 5.0
+        pad: ui.Insets.xy(1.0, 4.0)
+    })
+    v.col("face", ui.Box { w: .Fixed(54.0), h: .Fixed(82.0), style }) { mut v =>
+        if s.mahjong.phase == .Play { v.on_click(.MahjongAction(.Drop(i))) }
+        mj_picture(s, i, 52.0, 74.0, mut v)
+    }
+}
+
+priv fn mj_backs(s: State, p: u64, mut v: ui.View<Msg>) {
+    let n: u64 = 0
+    for k in s.mahjong.hands[p].tiles { n += k.to_u64() }
+    if p == 2 {
+        v.row("top", ui.Box { w: .Hug, justify: .Center, h: .Fixed(34.0) }) { mut v =>
+            for j in 0..n {
+                v.col_ix(j, ui.Box { w: .Fixed(20.0) }) { mut v => mj_picture(s, 35, 20.0, 32.0, mut v) }
+            }
+        }
+    } else {
+        v.col("back$p", ui.Box { w: .Fixed(29.0), h: .Fill, justify: .Center }) { mut v =>
+            for j in 0..n {
+                v.row_ix(j, ui.Box { h: .Fixed(21.0) }) { mut v => mj_picture(s, 35, 29.0, 21.0, mut v) }
+            }
+        }
+    }
+}
+
+priv fn mj_seat(s: State, p: u64, mut v: ui.View<Msg>) {
+    let active = s.mahjong.seat == p
+    let ink = mj_style(mut v, 14.0, if active { 0xffdb8eu32 } else { 0xf4f0ddu32 })
+    v.row("name$p", ui.Box { h: .Fixed(23.0), align: .Center, justify: .Center }) { mut v =>
+        v.text("seat", MJ_SEATS[p], ink)
+    }
+}
+
+fn mj_exposed_tile(m: Mahjong, p: u64, i: u64, j: u64) -> u64 {
+    if !m.hands[p].concealed[i] { return i }
+    if j == 0 || j == 3 { return 35 }
+    if p != 0 && m.phase != .Win && m.phase != .Draw { return 35 }
+    i
+}
+
+// Side seats wrap after two groups. The centre gap separates melds from discards.
+priv fn mj_sets(s: State, p: u64, mut v: ui.View<Msg>) {
+    let h = s.mahjong.hands[p]
+    let side = p % 2 == 1
+    let cols = if side { 2u64 } else { 4u64 }
+    let meld_count: u64 = 0
+    for k in h.sets { if k > 0 { meld_count += 1 } }
+    let width: f32 = if side { 21.0 } else if meld_count == 4 { 17.0 } else if meld_count == 3 { 19.0 } else { 23.0 }
+    let rows = if meld_count > cols { 2u64 } else { 1u64 }
+    for row in 0..rows {
+        v.row("melds$p-$row", ui.Box { w: .Hug, h: .Fixed(36.0), gap: 8.0, justify: .Center }) { mut v =>
+            let group: u64 = 0
+            for i in 0..34u64 {
+                let count = h.sets[i].to_u64()
+                if count == 0 { continue }
+                if group / cols == row {
+                    v.row("set$i", ui.Box { w: .Fixed(width * count.to_f32()) }) { mut v =>
+                        for j in 0..count {
+                            v.col_ix(j, ui.Box { w: .Fixed(width) }) { mut v =>
+                                mj_picture(s, mj_exposed_tile(s.mahjong, p, i, j), width, if width < 20.0 { 27.0 } else { 32.0 }, mut v)
+                            }
+                        }
+                    }
+                }
+                group += 1
+            }
+        }
+    }
+}
+
+priv fn mj_river(s: State, p: u64, mut v: ui.View<Msg>) {
+    let h = s.mahjong.hands[p]
+    let cols = if p == 0 || p == 2 { 9u64 } else { 5u64 }
+    let rows = if cols == 9 { 1u64 } else { 2u64 }
+    let start = if h.count > 9 { h.count - 9 } else { 0u64 }
+    for r in 0..rows {
+        v.row("river$p-$r", ui.Box { h: .Fixed(37.0), justify: .Center, gap: 1.0 }) { mut v =>
+            for j in 0..cols {
+                let k = start + r*cols + j
+                if k < h.count {
+                    v.col_ix(k, ui.Box { w: .Fixed(27.0) }) { mut v =>
+                        mj_picture(s, h.river[k].to_u64(), 27.0, 37.0, mut v)
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn mj_side(s: State, p: u64, mut v: ui.View<Msg>) {
+    v.col("side$p", ui.Box { w: .Fixed(180.0), h: .Fill, align: .Center, justify: .Center, gap: 9.0 }) { mut v =>
+        mj_sets(s, p, mut v)
+        mj_seat(s, p, mut v)
+        mj_river(s, p, mut v)
+    }
+}
+
+priv fn mj_table(s: State, mut v: ui.View<Msg>) {
+    let m = s.mahjong
+    let gold = mj_style(mut v, 14.0, 0xffd483)
+    let small = mj_style(mut v, 12.0, 0xffefd6)
+    v.stack("table", ui.Box { w: .Fixed(802.0), h: .Fixed(392.0) }) { mut v =>
+        if !s.art[34].is_none() { v.image("felt", ui.Size { w: 802.0, h: 392.0 }, s.art[34]) }
+        v.row("seats", ui.Box { h: .Fill, justify: .Center, align: .Center }) { mut v =>
+            mj_backs(s, 3, mut v)
+            mj_side(s, 3, mut v)
+            v.col("middle", ui.Box { w: .Fixed(336.0), h: .Fill, justify: .Center, gap: 4.0 }) { mut v =>
+                v.row("opposite", ui.Box { justify: .Center, align: .Center, gap: 4.0, h: .Fixed(36.0) }) { mut v =>
+                    mj_backs(s, 2, mut v)
+                    mj_sets(s, 2, mut v)
+                }
+                mj_seat(s, 2, mut v)
+                mj_river(s, 2, mut v)
+                v.row("across", ui.Box { h: .Fixed(118.0), align: .Center, justify: .Center }) { mut v =>
+
+                    v.col("center", ui.Box { w: .Fixed(136.0), align: .Center, gap: 3.0 }) { mut v =>
+                        v.text("wall", "余 ${m.tail - m.head} 张", gold)
+                        if m.last < MJ_NONE {
+                            mj_picture(s, m.last, 38.0, 54.0, mut v)
+                            v.text("last", "${MJ_LABELS[m.last]}", small)
+                        } else {
+                            v.text("brand", "手 谈", small)
+                        }
+                    }
+
+                }
+                mj_river(s, 0, mut v)
+                mj_seat(s, 0, mut v)
+                v.row("mine", ui.Box { justify: .Center, h: .Fixed(36.0) }) { mut v =>
+                    mj_sets(s, 0, mut v)
+                }
+            }
+            mj_side(s, 1, mut v)
+            mj_backs(s, 1, mut v)
+        }
+    }
+}
+
+fn draw_mahjong(s: State, mut v: ui.View<Msg>) {
+    let m = s.mahjong
+    let root = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x092422u32, 1.0)), pad: ui.Insets.xy(24.0, 12.0) })
+    let title = mj_style(mut v, 21.0, 0xfff5dd)
+    let gold = mj_style(mut v, 17.0, 0xffd483)
+    let small = mj_style(mut v, 14.0, 0xb7d8ce)
+    let tool = v.style(ui.Style {
+        font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center)
+        color: .Some(ui.Color.from_rgb(0xffefd6u32, 1.0))
+        bg: .Some(ui.Color.from_rgb(0x194840u32, 1.0))
+        hover_bg: .Some(ui.Color.from_rgb(0x27685bu32, 1.0))
+        radius: 8.0
+    })
+    let play = m.phase == .Play
+    let react = m.phase == .React
+    v.col("mahjong", ui.Box { h: .Fill, gap: 7.0, align: .Center, style: root }) { mut v =>
+        v.row("header", ui.Box { align: .Center, gap: 12.0, h: .Fixed(38.0) }) { mut v =>
+            v.text("title", "麻将 · 十三张", title)
+            v.text("mode", "四人单机   /   可碰杠，不可吃", small)
+            v.space()
+            v.button_box("sound", if s.muted { "开启声音" } else { "静音" }, .Fixed(84.0), .Fixed(31.0), tool, .ToggleSound)
+            v.button_box("again", "重新发牌", .Fixed(84.0), .Fixed(31.0), tool, .Reset)
+            v.button_box("back", "返回菜单", .Fixed(84.0), .Fixed(31.0), tool, .Back)
+        }
+        mj_table(s, mut v)
+        v.row("actions", ui.Box { align: .Center, gap: 10.0, h: .Fixed(44.0) }) { mut v =>
+            let status = if m.phase == .Draw { "流局 · 牌墙已空" }
+                else if m.phase == .Win {
+                    if m.winner == m.seat { "${MJ_SEATS[m.winner]} 自摸  ${MJ_LABELS[m.drawn]}" }
+                    else { "${MJ_SEATS[m.winner]} 胡牌  ·  ${MJ_SEATS[m.seat]} 点炮  ${MJ_LABELS[m.last]}" }
+                } else if react || m.phase == .Announce { "${MJ_SEATS[m.seat]} 打出  ${MJ_LABELS[m.last]}" }
+                else if m.drawn == MJ_NONE { "碰牌成功，请出牌" }
+                else { "轮到你出牌   ·   摸到 ${MJ_LABELS[m.drawn]}" }
+            v.text("status", status, gold)
+            v.space()
+            if (react || (play && m.drawn < MJ_NONE)) && mj_hu(m.hands[0], if react { m.last } else { MJ_NONE }) {
+                v.button("hu", if react { "胡牌" } else { "自摸" }, .MahjongAction(.Hu))
+            }
+            if mj_pong(m, 0) { v.button("pong", "碰", .MahjongAction(.Pong)) }
+            for i in 0..34u64 {
+                if mj_kong(m, i) {
+                    let kind = if react { "明杠" } else if m.hands[0].sets[i] == 3 { "补杠" } else { "暗杠" }
+                    v.button("kong$i", "$kind ${MJ_LABELS[i]}", .MahjongAction(.Kong(i)))
+                }
+            }
+            if react { v.button("pass", "过", .MahjongAction(.Pass)) }
+            if m.phase == .Win || m.phase == .Draw { v.button("next", "再来一局", .Reset) }
+        }
+        v.row("hand", ui.Box { justify: .Center, h: .Fixed(82.0) }) { mut v =>
+            for i in 0..34u64 {
+                for j in 0..m.hands[0].tiles[i].to_u64() {
+                    if m.seat == 0 && i == m.drawn && j == 0 { continue }
+                    v.col_ix(i * 4 + j, ui.Box { w: .Fixed(54.0) }) { mut v => mj_face(s, i, mut v) }
+                }
+            }
+            if m.drawn < MJ_NONE && m.seat == 0 {
+                v.spacer("gap", .Fixed(14.0), .Fixed(1.0))
+                mj_face(s, m.drawn, mut v)
+            }
+        }
+        v.row("footer", ui.Box {}) { mut v =>
+            v.text("hint", if s.sound_failed { "报牌音频不可用" } else { "东家坐庄    ·    点击手牌打出    ·    四组面子加一对将" }, small)
+            v.space()
+            v.text("stats", "本次    ${m.wins} 胜    ${m.losses} 负    ${m.draws} 流局", small)
+        }
+    }
+}

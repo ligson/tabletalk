@@ -1,0 +1,35 @@
+namespace tabletalk
+
+const SIZE: u64 = 15
+const CELLS: u64 = 225
+
+@derive(Copy, Eq)
+enum Screen { Menu, Difficulty, Gomoku, Go, Xiangqi, Mahjong }
+@derive(Copy, Eq)
+enum Difficulty { Easy, Normal, Hard }
+@derive(Copy, Eq)
+enum Result { Playing, Won, Lost, Draw }
+@derive(Copy)
+struct State {
+    art: [ui.ImageId; 36] = [ui.ImageId.none(); 36]
+    muted: bool = false
+    sound_failed: bool = false
+    serial: u64 = 0
+    mahjong: Mahjong = Mahjong {}
+    screen: Screen = .Menu
+    difficulty: Difficulty = .Normal
+    board: [u8; 225] = [0u8; 225]
+    go_board: [u8; 361] = [0u8; 361]
+    go_turn: u8 = 1u8
+    xq: XqGame = XqGame {}
+    xq_art: [ui.ImageId; 15] = [ui.ImageId.none(); 15]
+    xq_effect: XqEffect = .Silent
+    xq_serial: u64 = 0
+    result: Result = .Playing
+    wins: u64 = 0
+    losses: u64 = 0
+    draws: u64 = 0
+    games: u64 = 0
+}
+@derive(Copy, Eq)
+enum Msg { MjNext(u64), ToggleSound, ChooseMahjong, MahjongAction(MjAction), ChooseGomoku, ChooseGo, ChooseXiangqi, ChooseEasy, ChooseNormal, ChooseHard, Cell(u64), GoCell(u64), XiangqiCell(u64), Reset, Back }

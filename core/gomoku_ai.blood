@@ -1,0 +1,34 @@
+namespace tabletalk
+
+/// The public decision entry for the Gomoku computer player.
+/// Rules and search helpers stay in the core package, while this function
+/// defines the difficulty policy and threat priority.
+fn ai_move(board: [u8; 225], difficulty: Difficulty) -> u64 {
+    for cell in 0..CELLS {
+        if board[cell] == 0u8 {
+            let trial = board
+            trial[cell] = 2u8
+            if has_five(trial, cell, 2u8) { return cell }
+        }
+    }
+    for cell in 0..CELLS {
+        if board[cell] == 0u8 {
+            let trial = board
+            trial[cell] = 1u8
+            if has_five(trial, cell, 1u8) { return cell }
+        }
+    }
+    for cell in 0..CELLS {
+        if board[cell] == 0u8 {
+            let trial = board
+            trial[cell] = 1u8
+            if has_four(trial, cell, 1u8) { return cell }
+        }
+    }
+    if difficulty == .Easy {
+        if board[112u64] == 0u8 { return 112u64 }
+        for cell in 0..CELLS { if board[cell] == 0u8 { return cell } }
+        return 0u64
+    }
+    search_move(board, difficulty)
+}

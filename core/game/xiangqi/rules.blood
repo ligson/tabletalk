@@ -1,0 +1,128 @@
+namespace tabletalk
+
+// Piece types 1..7 are red. Black adds 10. Index 90 means no square.
+@derive(Copy)
+struct XqGame {
+    board: [u8; 90] = [0u8; 90]
+    turn: u8 = 1
+    selected: u64 = 90
+    last: u64 = 90
+    moves: u64 = 0
+    checked: bool = false
+    winner: u8 = 0
+}
+
+fn xq_initial() -> [u8; 90] {
+    let board = [0u8; 90]
+    let rank: [u8; 9] = [5,4,3,2,1,2,3,4,5]
+    for i in 0..9u64 {
+        board[i] = rank[i] + 10
+        board[81+i] = rank[i]
+        if i % 2 == 0 { board[27+i] = 17; board[54+i] = 7 }
+    }
+    board[19] = 16; board[25] = 16
+    board[64] = 6; board[70] = 6
+    board
+}
+
+fn xq_side(p: u8) -> u8 { if p == 0 { 0 } else if p < 10 { 1 } else { 2 } }
+fn xq_dist(a: u64, b: u64) -> u64 { if a > b { a-b } else { b-a } }
+
+fn xq_attacks(b: [u8; 90], src: u64, dst: u64) -> bool {
+    if src == dst { return false }
+    let p = b[src] % 10
+    let red = b[src] < 10
+    let x = src % 9
+    let y = src / 9
+    let u = dst % 9
+    let w = dst / 9
+    let dx = xq_dist(x,u)
+    let dy = xq_dist(y,w)
+    if p == 1 || p == 2 {
+        if u < 3 || u > 5 || (red && w < 7) || (!red && w > 2) { return false }
+        if p == 1 { return dx+dy == 1 }
+        return dx == 1 && dy == 1
+    }
+    if p == 3 {
+        return dx == 2 && dy == 2 && red == (w >= 5) && b[(src+dst)/2] == 0
+    }
+    if p == 4 {
+        if dx == 2 && dy == 1 { return b[y*9+(x+u)/2] == 0 }
+        if dx == 1 && dy == 2 { return b[(y+w)/2*9+x] == 0 }
+        return false
+    }
+    if p == 5 || p == 6 {
+        if dx != 0 && dy != 0 { return false }
+        let step = if dx == 0 { 9u64 } else { 1u64 }
+        let i = if src < dst { src } else { dst }
+        let end = src + dst - i
+        let screens = 0u64
+        i += step
+        while i < end {
+            if b[i] != 0 { screens += 1 }
+            i += step
+        }
+        if p == 6 && b[dst] != 0 { return screens == 1 }
+        return screens == 0
+    }
+    if p != 7 || dx+dy != 1 { return false }
+    if dx == 1 { return red == (y < 5) }
+    red == (w < y)
+}
+
+fn xq_in_check(b: [u8; 90], side: u8) -> bool {
+    let king = if side == 1 { 1u8 } else { 11u8 }
+    let pos = 90u64
+    for i in 0..90u64 { if b[i] == king { pos = i; break } }
+    if pos == 90 { return true }
+    for i in 0..90u64 {
+        if xq_side(b[i]) != 3-side { continue }
+        if b[i] % 10 == 1 && i%9 == pos%9 {
+            let j = if i < pos { i } else { pos }
+            let end = i+pos-j
+            j += 9
+            while j < end && b[j] == 0 { j += 9 }
+            if j == end { return true }
+        }
+        if xq_attacks(b,i,pos) { return true }
+    }
+    false
+}
+
+fn xq_legal(b: [u8; 90], src: u64, dst: u64) -> bool {
+    if src >= 90 || dst >= 90 || b[src] == 0 || xq_side(b[src]) == xq_side(b[dst]) { return false }
+    if !xq_attacks(b,src,dst) { return false }
+    let trial = b
+    trial[dst] = b[src]
+    trial[src] = 0
+    !xq_in_check(trial,xq_side(b[src]))
+}
+
+fn xq_can_move(g: XqGame) -> bool {
+    for i in 0..90u64 {
+        if xq_side(g.board[i]) == g.turn {
+            for j in 0..90u64 { if xq_legal(g.board,i,j) { return true } }
+        }
+    }
+    false
+}
+
+@derive(Copy, Eq)
+enum XqEffect { Silent, Select, Move, Capture }
+
+fn xq_click(mut g: XqGame, dst: u64) -> XqEffect {
+    if g.winner != 0 || dst >= 90 { return .Silent }
+    if dst == g.selected { g.selected = 90; return .Silent }
+    if xq_side(g.board[dst]) == g.turn { g.selected = dst; return .Select }
+    if !xq_legal(g.board,g.selected,dst) { return .Silent }
+    let capture = g.board[dst] != 0
+    g.board[dst] = g.board[g.selected]
+    g.board[g.selected] = 0
+    g.selected = 90
+    g.last = dst
+    g.moves += 1
+    g.turn = 3-g.turn
+    g.checked = xq_in_check(g.board,g.turn)
+    if !xq_can_move(g) { g.winner = 3-g.turn }
+    if capture { .Capture } else { .Move }
+}

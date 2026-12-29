@@ -1,0 +1,163 @@
+namespace tabletalk
+
+fn mj_take(mut m: Mahjong, supplement: bool) {
+    if m.head == m.tail {
+        m.phase = .Draw
+        m.draws += 1
+        return
+    }
+    m.phase = .Play
+    if supplement {
+        m.tail -= 1
+        m.drawn = m.wall[m.tail].to_u64()
+    } else {
+        m.drawn = m.wall[m.head].to_u64()
+        m.head += 1
+    }
+    m.hands[m.seat].tiles[m.drawn] += 1
+}
+
+fn mj_deal(mut m: Mahjong) {
+    m = Mahjong { seed: m.seed % 2147483646 + 1, wins: m.wins, losses: m.losses, draws: m.draws }
+    for i in 0..136u64 {
+        m.seed = m.seed * 48271 % 2147483647
+        let j = m.seed % (i + 1)
+        m.wall[i] = m.wall[j]
+        m.wall[j] = (i / 4).to_u8()
+    }
+    for i in 0..52u64 {
+        m.seat = i % 4
+        mj_take(mut m, false)
+    }
+    m.seat = 0
+    mj_take(mut m, false)
+}
+
+fn mj_finish(mut m: Mahjong, seat: u64) {
+    m.phase = .Win
+    m.winner = seat
+    if seat == 0 { m.wins += 1 } else { m.losses += 1 }
+}
+
+fn mj_claim(mut m: Mahjong, seat: u64, kong: bool) {
+    m.hands[m.seat].count -= 1
+    m.seat = seat
+    m.hands[seat].tiles[m.last] -= if kong { 3u8 } else { 2u8 }
+    m.hands[seat].sets[m.last] = if kong { 4u8 } else { 3u8 }
+    m.phase = .Play
+    m.last = MJ_NONE
+    if kong { mj_take(mut m, true) }
+}
+
+fn mj_upgrade(mut m: Mahjong, tile: u64) {
+    m.hands[m.seat].concealed[tile] = m.hands[m.seat].tiles[tile] == 4
+    m.hands[m.seat].tiles[tile] = 0
+    m.hands[m.seat].sets[tile] = 4
+    mj_take(mut m, true)
+}
+
+fn mj_drop(mut m: Mahjong, tile: u64) {
+    let n = m.hands[m.seat].count
+    m.hands[m.seat].river[n] = tile.to_u8()
+    m.hands[m.seat].count += 1
+    m.hands[m.seat].tiles[tile] -= 1
+    m.last = tile
+    m.drawn = MJ_NONE
+    m.phase = .React
+}
+
+// 玩家点过后跳过本次响应，继续检查其余三家。
+fn mj_resolve(mut m: Mahjong, passed: bool) {
+    for offset in 1..4u64 {
+        let p = (m.seat + offset) % 4
+        if p == 0 && passed { continue }
+        if mj_hu(m.hands[p], m.last) {
+            if p != 0 { mj_finish(mut m, p) }
+            return
+        }
+    }
+    for offset in 1..4u64 {
+        let p = (m.seat + offset) % 4
+        if p == 0 && passed { continue }
+        if mj_pong(m, p) {
+            let kong = m.hands[p].tiles[m.last] == 3
+            if p != 0 { mj_claim(mut m, p, kong) }
+            return
+        }
+    }
+    m.seat = (m.seat + 1) % 4
+    mj_take(mut m, false)
+}
+
+// 电脑优先保留成组的牌、对子和相邻数牌。
+fn mj_discard_choice(h: MjHand) -> u64 {
+    let best: u64 = MJ_NONE
+    let low: u64 = 100
+    for i in 0..34u64 {
+        if h.tiles[i] == 0 { continue }
+        let score = h.tiles[i].to_u64() * 6
+        if i < 27 {
+            for j in 0..9u64 {
+                let k = i / 9 * 9 + j
+                if h.tiles[k] == 0 { continue }
+                let d = if k > i { k - i } else { i - k }
+                if d == 1 { score += 4 }
+                if d == 2 { score += 2 }
+            }
+        }
+        if score < low { low = score; best = i }
+    }
+    best
+}
+
+fn mj_advance(mut m: Mahjong) {
+    while m.phase == .Play && m.seat != 0 {
+        if m.drawn != MJ_NONE && mj_hu(m.hands[m.seat], MJ_NONE) {
+            mj_finish(mut m, m.seat)
+            return
+        }
+        let kong = MJ_NONE
+        for i in 0..34u64 {
+            if mj_kong(m, i) { kong = i; break }
+        }
+        if kong < MJ_NONE {
+            mj_upgrade(mut m, kong)
+            continue
+        }
+        let tile = mj_discard_choice(m.hands[m.seat])
+        mj_drop(mut m, tile)
+        m.phase = .Announce
+    }
+}
+
+fn mj_next(mut m: Mahjong) {
+    if m.phase != .Announce { return }
+    m.phase = .React
+    mj_resolve(mut m, false)
+    mj_advance(mut m)
+}
+
+fn mj_act(mut m: Mahjong, action: MjAction) {
+    let play = m.phase == .Play && m.seat == 0
+    let react = m.phase == .React && m.seat != 0
+    if !play && !react { return }
+    match action {
+        .Drop(i) => {
+            if !play || i >= MJ_NONE || m.hands[0].tiles[i] == 0 { return }
+            mj_drop(mut m, i)
+            m.phase = .Announce
+        }
+        .Pass => { if react { mj_resolve(mut m, true) } }
+        .Pong => { if mj_pong(m, 0) { mj_claim(mut m, 0, false) } }
+        .Kong(i) => {
+            if !mj_kong(m, i) { return }
+            if react { mj_claim(mut m, 0, true) } else { mj_upgrade(mut m, i) }
+        }
+        .Hu => {
+            if (react || m.drawn != MJ_NONE) && mj_hu(m.hands[0], if react { m.last } else { MJ_NONE }) {
+                mj_finish(mut m, 0)
+            }
+        }
+    }
+    mj_advance(mut m)
+}

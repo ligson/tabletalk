@@ -1,0 +1,84 @@
+namespace tabletalk
+
+// 0..26 万筒条，27..33 东南西北中发白
+const MJ_NONE: u64 = 34
+
+@derive(Copy)
+struct MjHand {
+    tiles: [u8; 34] = [0u8; 34]
+    concealed: [bool; 34] = [false; 34]
+    sets: [u8; 34] = [0u8; 34]
+    river: [u8; 136] = [0u8; 136]
+    count: u64 = 0
+}
+
+@derive(Copy, Eq)
+enum MjPhase { Play, Announce, React, Win, Draw }
+
+@derive(Copy, Eq)
+enum MjAction { Drop(u64), Kong(u64), Pong, Pass, Hu }
+
+@derive(Copy)
+struct Mahjong {
+    hands: [MjHand; 4] = [MjHand {}; 4]
+    wall: [u8; 136] = [0u8; 136]
+    head: u64 = 0
+    tail: u64 = 136
+    seed: u64 = 1
+    phase: MjPhase = .Play
+    seat: u64 = 0
+    last: u64 = MJ_NONE
+    drawn: u64 = MJ_NONE
+    winner: u64 = 4
+    wins: u64 = 0
+    losses: u64 = 0
+    draws: u64 = 0
+}
+
+// 从首张非空牌递归拆组，刻子和顺子都可能成立。
+fn mj_groups(tiles: [u8; 34]) -> bool {
+    for i in 0..34u64 {
+        if tiles[i] == 0 { continue }
+        if tiles[i] >= 3 {
+            let rest = tiles
+            rest[i] -= 3
+            if mj_groups(rest) { return true }
+        }
+        if i >= 27 || i % 9 >= 7 || tiles[i+1] == 0 || tiles[i+2] == 0 { return false }
+        let rest = tiles
+        for k in 0..3u64 { rest[i+k] -= 1 }
+        return mj_groups(rest)
+    }
+    true
+}
+
+fn mj_hu(h: MjHand, extra: u64) -> bool {
+    let tiles = h.tiles
+    if extra < MJ_NONE { tiles[extra] += 1 }
+    let n: u64 = 0
+    for i in 0..34u64 {
+        n += tiles[i].to_u64()
+        if h.sets[i] != 0 { n += 3 }
+    }
+    if n != 14 { return false }
+    for i in 0..34u64 {
+        if tiles[i] >= 2 {
+            let rest = tiles
+            rest[i] -= 2
+            if mj_groups(rest) { return true }
+        }
+    }
+    false
+}
+
+fn mj_kong(m: Mahjong, i: u64) -> bool {
+    if i >= MJ_NONE || m.head >= m.tail { return false }
+    if m.phase == .React { return m.last == i && m.hands[0].tiles[i] == 3 }
+    if m.phase != .Play || m.drawn == MJ_NONE { return false }
+    let h = m.hands[m.seat]
+    h.tiles[i] == 4 || (h.tiles[i] == 1 && h.sets[i] == 3)
+}
+
+fn mj_pong(m: Mahjong, seat: u64) -> bool {
+    m.phase == .React && m.head < m.tail && seat != m.seat && m.hands[seat].tiles[m.last] >= 2
+}

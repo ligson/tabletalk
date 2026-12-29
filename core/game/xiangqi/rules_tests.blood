@@ -1,0 +1,63 @@
+namespace tabletalk
+
+test "xiangqi opening has 32 pieces and 44 legal red moves" {
+    let b = xq_initial()
+    let count = 0u64
+    let moves = 0u64
+    for i in 0..90u64 {
+        if b[i] != 0 { count += 1 }
+        if xq_side(b[i]) == 1 {
+            for j in 0..90u64 { if xq_legal(b,i,j) { moves += 1 } }
+        }
+    }
+    assert count == 32 && moves == 44
+    assert b[4] == 11 && b[85] == 1
+    assert b[19] == 16 && b[25] == 16 && b[64] == 6 && b[70] == 6
+    assert b[27] == 17 && b[54] == 7 && b[9] == 0 && b[72] == 0
+}
+
+test "xiangqi selections, movement and cannon screens" {
+    let g = XqGame { board: xq_initial() }
+    assert xq_click(mut g,45) == .Silent
+    assert xq_click(mut g,64) == .Select
+    assert xq_click(mut g,19) == .Silent
+    assert g.selected == 64 && g.turn == 1
+    assert xq_click(mut g,1) == .Capture
+    assert g.board[1] == 6 && g.board[64] == 0 && g.turn == 2
+    assert xq_click(mut g,27) == .Select
+    assert xq_click(mut g,36) == .Move
+    assert g.moves == 2 && g.turn == 1
+}
+
+test "xiangqi horse, elephant, palace and river" {
+    let b = xq_initial()
+    assert xq_legal(b,82,65) && xq_legal(b,83,63)
+    b[73] = 5
+    assert !xq_legal(b,82,65) && !xq_legal(b,83,63)
+    b[45] = 3
+    assert !xq_attacks(b,45,29)
+    assert !xq_attacks(b,54,55) && !xq_attacks(b,54,63)
+    b[36] = 7
+    assert xq_attacks(b,36,37)
+    assert !xq_attacks(b,84,74) && xq_attacks(b,84,76)
+}
+
+test "xiangqi cannot expose generals and must answer check" {
+    let b = [0u8; 90]
+    b[4] = 11; b[85] = 1; b[49] = 5
+    assert !xq_legal(b,49,48)
+    assert xq_in_check(b,2)
+    b[49] = 0
+    assert xq_in_check(b,1) && xq_in_check(b,2)
+    assert xq_legal(b,85,86)
+}
+
+test "xiangqi checkmate locks the game" {
+    let g = XqGame {}
+    g.board[4] = 11; g.board[85] = 1
+    g.board[22] = 5; g.board[12] = 7; g.board[14] = 7
+    assert xq_click(mut g,22) == .Select
+    assert xq_click(mut g,13) == .Move
+    assert g.checked && g.winner == 1
+    assert xq_click(mut g,4) == .Silent
+}
