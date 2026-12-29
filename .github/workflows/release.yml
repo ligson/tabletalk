@@ -71,11 +71,11 @@ jobs:
       matrix:
         include:
           - target: macos-arm64
-            runner: macos-14
+            runner: macos-15
           - target: linux-x64
             runner: ubuntu-24.04
           - target: windows-x64
-            runner: windows-2025
+            runner: ubuntu-24.04
           - target: wasm32-unknown
             runner: ubuntu-24.04
           - target: android-arm64
@@ -93,8 +93,12 @@ jobs:
         with:
           version: ${{ env.BLOOD_VERSION }}
 
+      - name: Fetch locked Blood packages
+        shell: bash
+        run: blood pkg fetch
+
       - name: Install WebAssembly linker
-        if: matrix.target == 'wasm32-unknown'
+        if: matrix.target == 'wasm32-unknown' || matrix.target == 'windows-x64'
         run: |
           sudo apt-get update
           sudo apt-get install -y clang lld
