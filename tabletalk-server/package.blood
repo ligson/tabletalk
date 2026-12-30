@@ -1,5 +1,5 @@
 Package {
     name: "tabletalk-server"
-    version: "0.5.26"
+    version: "0.5.27"
     entry: "tabletalk_server.main"
 }

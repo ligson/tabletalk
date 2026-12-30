@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.27 - 2026-12-30 10:02 UTC
+
+- 修正 ARM64 交叉编译 wrapper 的 sysroot，使用系统根目录配合 `/usr/aarch64-linux-gnu` 目标库，避免 `libm.so.6` 被错误解析到嵌套 sysroot 路径。
+
 ## 0.5.26 - 2026-12-30 09:56 UTC
 
 - 补齐 Linux arm64 交叉链接所需的 `libc6-arm64-cross` 和 `libgcc-s1-arm64-cross` 运行时库，修复 `libm.so.6` 缺失导致的服务端构建失败。

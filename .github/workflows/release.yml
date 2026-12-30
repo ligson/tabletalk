@@ -217,7 +217,7 @@ jobs:
           test -n "$gcc_dir"
           cat > /tmp/tabletalk-aarch64-clang <<EOF
           #!/bin/sh
-          exec clang --target=aarch64-unknown-linux-gnu --sysroot=/usr/aarch64-linux-gnu -B$gcc_dir "\$@"
+          exec clang --target=aarch64-unknown-linux-gnu --sysroot=/ --gcc-toolchain=/usr -B$gcc_dir "\$@"
           EOF
           chmod +x /tmp/tabletalk-aarch64-clang
           echo "BLOOD_CC=/tmp/tabletalk-aarch64-clang" >> "$GITHUB_ENV"
