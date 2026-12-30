@@ -66,6 +66,14 @@ pub fn step(game: u32, seed: u32, input: [u8], mut out: [u8]) -> u32 {
             for i in 0..34u64 {
                 out[base+137+i] = if h.concealed[i] { if p == 0 || m.phase == .Win || m.phase == .Draw { 6u8 } else { 5u8 } } else { h.sets[i] }
             }
+            let concealed_count: u64 = 0
+            let meld_count: u64 = 0
+            for i in 0..34u64 {
+                concealed_count += h.tiles[i].to_u64()
+                meld_count += h.sets[i].to_u64()
+            }
+            out[base+171] = concealed_count.to_u8()
+            out[base+172] = meld_count.to_u8()
         }
         return match m.phase { .Play => 1u32, .Announce => 2u32, .React => 3u32, .Win => 4u32, .Draw => 5u32 }
     }
