@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.24 - 2026-12-30 09:40 UTC
+
+- 修复服务端 Linux arm64 发布任务，改用原生 ARM64 runner，避免 x86_64 runner 缺少 ARM64 glibc sysroot 导致链接失败。
+
 ## 0.5.23 - 2026-12-30 09:33 UTC
 
 - 持续改进项目功能和文档。
