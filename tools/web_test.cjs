@@ -9,6 +9,10 @@ const step = engine(Buffer.from(media.wasm,'base64'));
 assert.equal(media.mj.length,36);
 assert.equal(media.xq.length,15);
 assert.equal(media.sounds.filter(Boolean).length,71);
+assert.match(html,/function actionSound\(kind\)/);
+for (const cls of ['action-peng','action-gang','action-hu','action-pass']) {
+  assert.match(html,new RegExp(cls));
+}
 for (const level of [0,1,2]) {
   const b=new Uint8Array(225);
   b.fill(1,15,19);
