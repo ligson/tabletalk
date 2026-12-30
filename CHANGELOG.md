@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.25 - 2026-12-30 09:48 UTC
+
+- 修复服务端 Linux arm64 构建，改用 x86_64 runner 安装 `gcc-aarch64-linux-gnu` 和 ARM64 glibc sysroot，通过 `BLOOD_CC` wrapper 交叉链接。
+
 ## 0.5.24 - 2026-12-30 09:40 UTC
 
 - 修复服务端 Linux arm64 发布任务，改用原生 ARM64 runner，避免 x86_64 runner 缺少 ARM64 glibc sysroot 导致链接失败。

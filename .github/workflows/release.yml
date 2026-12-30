@@ -189,7 +189,7 @@ jobs:
           - target: linux-x64
             runner: ubuntu-24.04
           - target: linux-arm64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-24.04
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout tagged source
@@ -206,6 +206,21 @@ jobs:
         run: |
           blood check
           blood test
+      - name: Install ARM64 cross toolchain
+        if: matrix.target == 'linux-arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y clang lld gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+          gcc_dir="$(find /usr/lib/gcc-cross/aarch64-linux-gnu -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -n "$gcc_dir"
+          cat > /tmp/tabletalk-aarch64-clang <<EOF
+          #!/bin/sh
+          exec clang --target=aarch64-unknown-linux-gnu --sysroot=/usr/aarch64-linux-gnu -B$gcc_dir "\$@"
+          EOF
+          chmod +x /tmp/tabletalk-aarch64-clang
+          echo "BLOOD_CC=/tmp/tabletalk-aarch64-clang" >> "$GITHUB_ENV"
       - name: Build server archive
         env:
           TARGET: ${{ matrix.target }}
