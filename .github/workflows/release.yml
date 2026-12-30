@@ -207,7 +207,7 @@ jobs:
           test -s "artifacts/tabletalk-$TAG-web.html"
           test -s "artifacts/tabletalk-$TAG-wasm32.wasm"
           flags=(--verify-tag)
-          if [[ "$GITHUB_EVENT_NAME" == push || ${#files[@]} -lt 5 ]]; then
+          if [[ ${#files[@]} -lt 5 ]]; then
             flags+=(--prerelease)
           fi
           printf '\n## 本次构建包\n' >> release-notes/release-notes.md
