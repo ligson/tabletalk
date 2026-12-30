@@ -220,7 +220,7 @@ function mahjong(){
       const concealedCount=o[base+171], meldCount=o[base+172];
       const title=el('div',zone,'seat-title',(p===seat?'◆ ':'')+names[p]+' · 手牌 '+(concealedCount+meldCount)+' 张');
       title.title='暗牌 '+concealedCount+' 张 · 牌组 '+meldCount+' 张';
-      const backs=el('div',zone,'tiles hand-backs');
+      const backs=el('div',zone,'tiles hand-backs '+(p===1||p===3?'side-hand':''));
       for(let i=0;i<Math.min(concealedCount,14);i++) image(backs,media.mj[35],'牌背');
       const sets=el('div',zone,'tiles sets');
       for(let i=0;i<34;i++){

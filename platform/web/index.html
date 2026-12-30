@@ -32,11 +32,16 @@ small,p{color:#bfd4c9;line-height:1.65}
 .legal:after{background:#116854}
 .target:after,.chosen:after,.recent:after{content:"";position:absolute;inset:2%;border:3px solid #cb3924;border-radius:50%}
 .chosen:after{border-color:#008359}.recent:after{border-color:#fff4a4}
-.table{position:relative;background-size:100% 100%;border-radius:16px;min-height:315px;height:min(58vh,480px);font-size:clamp(12px,2vw,16px)}
+.table{position:relative;width:min(100%,78vh,760px);aspect-ratio:1;background-size:cover;background-position:center;border-radius:16px;min-height:0;height:auto;margin:auto;font-size:clamp(12px,2vw,16px)}
 .seat,.center{position:absolute;transform:translate(-50%,-50%);width:36%}
 .seat-title{display:inline-block;padding:3px 9px;margin-bottom:3px;border:1px solid #f5d48b99;border-radius:999px;background:#123c35cc;color:#ffe5ae;font-size:.92em;font-weight:800;text-shadow:0 1px 2px #001b18}
 .hand-backs{min-height:24px;align-items:flex-end;gap:0;margin-bottom:2px;filter:drop-shadow(0 2px 2px #001b1870)}
 .hand-backs img{width:8%;max-width:20px;min-width:8px;border-radius:2px;margin-left:-2px}
+.s1 .seat-title,.s3 .seat-title{writing-mode:vertical-rl;text-orientation:mixed;white-space:nowrap;padding:8px 4px;margin:0 4px;vertical-align:middle}
+.s1 .hand-backs,.s3 .hand-backs{flex-direction:column;width:28px;min-height:190px;height:190px;align-items:center;justify-content:center;margin:0 auto}
+.s1 .hand-backs img,.s3 .hand-backs img{width:25px;height:34px;min-width:25px;max-width:25px;margin:-4px 0 0;border-radius:3px}
+.s1 .hand-backs img{transform:rotate(90deg)}
+.s3 .hand-backs img{transform:rotate(-90deg)}
 .s0{left:50%;top:81%}.s1{left:80%;top:49%}.s2{left:50%;top:19%}.s3{left:20%;top:49%}
 .center{left:50%;top:50%;width:19%;color:#ffe1a0}
 .center img{width:clamp(26px,6vw,46px);display:block;margin:auto}
@@ -56,7 +61,7 @@ small,p{color:#bfd4c9;line-height:1.65}
 .action-hu{background:linear-gradient(145deg,#e05c50,#8f1f39);color:#fff1da;min-width:108px}
 .action-pass{background:linear-gradient(145deg,#547b7a,#263f43);color:#e5f4ec}
 @media(max-width:600px){.hand button{width:12%}.hand{max-width:355px}button{padding:9px 12px}}
-@media(max-height:480px){.table{height:61vh;min-height:200px}.tiles img{max-width:17px}.center img{width:23px}.hand button{max-width:32px}main{padding-top:3px}header,.hand,p{margin:4px auto}button{padding:5px 10px}}
+@media(max-height:480px){.table{width:min(94vw,76vh)}.tiles img{max-width:17px}.center img{width:23px}.hand button{max-width:32px}main{padding-top:3px}header,.hand,p{margin:4px auto}button{padding:5px 10px}}
 </style>
 <main id="app">正在打开手谈…</main>
 <script>
