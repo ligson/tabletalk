@@ -11,7 +11,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = ROOT / "package.blood"
+PACKAGE = ROOT / "tabletalk-app" / "package.blood"
+SERVER_PACKAGE = ROOT / "tabletalk-server" / "package.blood"
 CHANGELOG = ROOT / "CHANGELOG.md"
 
 
@@ -74,6 +75,7 @@ def unreleased_section(text: str) -> tuple[str | None, str]:
 
 def prepare(requested: str | None) -> tuple[str, str]:
     package_text = PACKAGE.read_text(encoding="utf-8")
+    server_package_text = SERVER_PACKAGE.read_text(encoding="utf-8")
     changelog_text = CHANGELOG.read_text(encoding="utf-8")
     package_match = re.search(r'(?m)^\s*version:\s*"([^"]+)"', package_text)
     if not package_match:
@@ -102,6 +104,11 @@ def prepare(requested: str | None) -> tuple[str, str]:
         raise RuntimeError("CHANGELOG.md must start with '# Changelog'")
     changelog_text = marker + entry + changelog_text[len(marker) :]
     PACKAGE.write_text(package_text, encoding="utf-8")
+    server_match = re.search(r'(?m)^\s*version:\s*"([^"]+)"', server_package_text)
+    if not server_match:
+        raise RuntimeError("tabletalk-server/package.blood does not contain a version")
+    server_package_text = server_package_text[: server_match.start(1)] + tag + server_package_text[server_match.end(1) :]
+    SERVER_PACKAGE.write_text(server_package_text, encoding="utf-8")
     CHANGELOG.write_text(changelog_text, encoding="utf-8")
     notes = ROOT / "release-notes.md"
     notes.write_text(f"# tabletalk {tag}\n\n{body.strip()}\n", encoding="utf-8")
@@ -116,7 +123,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.existing_tag:
         tag = version_text(version_tuple(args.existing_tag))
-        if tag != args.existing_tag or f'version: "{tag}"' not in PACKAGE.read_text():
+        if tag != args.existing_tag or f'version: "{tag}"' not in PACKAGE.read_text() or f'version: "{tag}"' not in SERVER_PACKAGE.read_text():
             raise RuntimeError("version and tag mismatch")
         section = re.search(r"(?ms)^## " + re.escape(tag) + r" - [^\n]+\n(.*?)(?=^## |\Z)", CHANGELOG.read_text())
         if not section or not section[1].strip():

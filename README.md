@@ -48,7 +48,7 @@
 
 ## 当前进度
 
-当前开发版本见 [package.blood](package.blood)，可下载版本见 [GitHub Releases](https://github.com/ligson/tabletalk/releases)。macOS 支持原生离线运行。
+当前开发版本见 [tabletalk-app/package.blood](tabletalk-app/package.blood)，可下载版本见 [GitHub Releases](https://github.com/ligson/tabletalk/releases)。macOS 支持原生离线运行。
 
 | 游戏 | 已实现内容 |
 | --- | --- |
@@ -57,7 +57,7 @@
 | 中国象棋 | 标准 32 子、三档人机与同屏双人、合法走法、吃子、蹩马腿、塞象眼、炮架、将军、应将、将死和困毙 |
 | 麻将 | 四人十三张、不允许吃、支持碰、明杠、暗杠、补杠、胡牌和流局，便携版提供俯视牌墙、公共弃牌区、分家碰杠和普通话报牌 |
 
-围棋按盘面数子，白贴 7.5 目，停手前请先提净死子。账号系统、好友联机以及服务端结算属于后续迭代。
+围棋按盘面数子，白贴 7.5 目，停手前请先提净死子。服务端已经提供 Blood HTTP MVP，支持本地注册、登录、Bearer 会话和好友房间基础接口，持久化与实时对局仍在后续迭代。
 
 ## 运行方式
 
@@ -65,6 +65,7 @@
 
 ```sh
 # 检查
+cd tabletalk-app
 blood check --all-errors
 
 # 测试
@@ -79,11 +80,11 @@ blood build tabletalk.main -o tabletalk
 
 ## 自动发布
 
-在 GitHub 仓库的 **Actions → Release tabletalk → Run workflow** 中触发发布。版本输入留空时，流程会读取 `package.blood`、`CHANGELOG.md` 和已有标签中的最高版本，并自动递增修订号。也可以填写一个明确的语义化版本。
+在 GitHub 仓库的 **Actions → Release tabletalk → Run workflow** 中触发发布。版本输入留空时，流程会读取 `tabletalk-app/package.blood`、`CHANGELOG.md` 和已有标签中的最高版本，并自动递增修订号。也可以填写一个明确的语义化版本。
 
 手动发布会提交版本和变更记录，并创建同名标签。直接推送数字版本标签也能触发构建，默认生成预发布版。发布说明优先使用 CHANGELOG 中的更新内容。
 
-发布需要 Linux x64、macOS ARM64、Windows x64、Android 测试 APK、离线网页和独立 WebAssembly 文件。所有目标在构建成功后才创建正式 Release。macOS 包是可双击的 `.app`，会打开内嵌的离线页面。直接在 macOS 本机运行构建脚本时使用系统 WebKit，CI 包在 Ubuntu 上生成浏览器启动器。已有历史版本的附件保持不变。
+发布需要客户端 Linux x64、macOS ARM64、Windows x64、Android 测试 APK、离线网页、独立 WebAssembly 文件，以及服务端 Linux x86_64 和 Linux arm64 两个独立压缩包。所有目标在构建成功后才创建正式 Release。macOS 包是可双击的 `.app`，会打开内嵌的离线页面。直接在 macOS 本机运行构建脚本时使用系统 WebKit，CI 包在 Ubuntu 上生成浏览器启动器。已有历史版本的附件保持不变。
 
 ## 技术栈
 
@@ -149,22 +150,24 @@ Windows / macOS / Android / Web
 
 ```text
 tabletalk/
-├── core/                    # 公共状态与游戏规则
-│   ├── model.blood          # 屏幕、消息、应用状态
-│   ├── gomoku_ai.blood      # 五子棋人机入口
-│   └── game/
-│       ├── mahjong/         # 麻将牌型、碰杠胡和牌局
-│       ├── go/              # 围棋规则和战术搜索
-│       └── xiangqi/         # 中国象棋阵形与合法走法
-├── ui/                      # 菜单、棋盘和牌桌界面
-├── assets/                  # 棋盘、棋子、牌面和音效
-│   └── brand/               # tabletalk 品牌图标与平台格式
-├── native/                  # 平台媒体桥接代码
+├── tabletalk-app/           # 完整 Blood 客户端包
+│   ├── core/                # 公共状态与游戏规则
+│   ├── ui/                  # 菜单、棋盘和牌桌界面
+│   ├── assets/              # 棋盘、棋子、牌面和音效
+│   ├── native/              # 平台媒体桥接代码
+│   ├── desktop.blood        # 桌面窗口和媒体资源上传
+│   ├── main.blood           # 应用入口与消息分发
+│   └── package.blood        # Blood 包和 FFI 配置
 ├── tools/                   # 资源生成与处理脚本
-├── desktop.blood            # 桌面窗口和媒体资源上传
-├── main.blood               # 应用入口与消息分发
-├── package.blood            # Blood 包和 FFI 配置
 ├── doc/                     # 设计、规则、架构和运行文档
+├── tabletalk-server/        # 独立 Blood 服务端包
+│   ├── main.blood           # HTTP、认证和房间 MVP
+│   ├── auth/                # 认证边界
+│   ├── room/                # 房间边界
+│   ├── game/                # 权威对局边界
+│   ├── protocol/            # 联机协议边界
+│   ├── repository/          # 数据访问边界
+│   └── database/            # 数据库迁移边界
 └── CHANGELOG.md             # 版本与变更记录
 ```
 
@@ -173,6 +176,9 @@ tabletalk/
 - [产品设计](doc/产品设计.md)  产品定位、用户模式、房间和筹码边界
 - [技术架构](doc/技术架构.md)  Blood、客户端、服务端和数据层设计
 - [数据库设计](doc/数据库设计.md)  SQLite、PostgreSQL、MySQL 兼容方案
+- [服务端设计](doc/服务端设计.md)  Blood 服务端分层、权限和实现范围
+- [联机协议](doc/联机协议.md)  登录、房间和事件接口约定
+- [服务端数据库](doc/服务端数据库.md)  Repository、迁移和事务边界
 - [版本规划](doc/版本规划.md)  版本目标和迭代顺序
 - [运行说明](doc/运行说明.md)  构建、运行和当前限制
 - [麻将玩法](doc/麻将.md)  十三张麻将规则和流程
@@ -184,7 +190,7 @@ tabletalk/
 1. 完善五子棋 AI、悔棋、认输和本地对局保存。
 2. 完善围棋死子确认、循环局面裁决和基础棋谱。
 3. 加强中国象棋残局搜索并增加棋局记录。
-4. 接入登录、好友房间、邀请码、断线重连和服务端权威裁判。
+4. 将服务端 MVP 接入 SQLite，并增加好友房间邀请码和成员管理。
 5. 建立 SQLite、PostgreSQL、MySQL 的统一 Repository 测试。
 6. 完成 Windows、macOS、Android 和 Web 的最小可用版本。
 

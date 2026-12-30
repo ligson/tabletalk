@@ -3,7 +3,7 @@ from PIL import Image,ImageDraw,ImageFilter,ImageEnhance
 import numpy as np
 from pathlib import Path
 import sys
-root=Path('assets/xiangqi')
+root=Path('tabletalk-app/assets/xiangqi')
 im=Image.open(sys.argv[1]).convert('RGB')
 a=[];b=[]
 for (x,y),(u,v) in zip([(0,0),(800,0),(800,900),(0,900)],[(412,90),(730,174),(515,551),(151,372)]):

@@ -1,0 +1,14 @@
+namespace tabletalk_server
+
+fn room_json(room: Room) -> str {
+    "{\"id\":${room.id},\"code\":\"${room.code}\",\"owner\":${room.owner},\"game\":\"${room.game}\",\"status\":\"${room.status}\",\"maxPlayers\":${room.max_players},\"players\":${room.players}}"
+}
+
+fn room_code(id: u64) -> str {
+    let alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    let a = "${alphabet.byte((id * 7 + 3) % alphabet.len())}"
+    let b = "${alphabet.byte((id * 11 + 9) % alphabet.len())}"
+    let c = "${alphabet.byte((id * 17 + 5) % alphabet.len())}"
+    let d = "${alphabet.byte((id * 23 + 1) % alphabet.len())}"
+    "$a$b$c$d"
+}

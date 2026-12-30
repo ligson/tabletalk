@@ -4,7 +4,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "assets" / "brand"
+OUT = ROOT / "tabletalk-app" / "assets" / "brand"
 OUT.mkdir(parents=True, exist_ok=True)
 
 

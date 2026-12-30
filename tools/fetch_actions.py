@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "assets" / "mahjong"
+OUT = ROOT / "tabletalk-app" / "assets" / "mahjong"
 CALLS = {
     "peng": "碰",
     "minggang": "明杠",

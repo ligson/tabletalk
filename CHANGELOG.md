@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.5.23 - 2026-12-30 09:33 UTC
+
+- 持续改进项目功能和文档。
+
+## 0.6.0-dev - 2026-12-30 08:21 UTC
+
+- 明确服务端与客户端均使用 Blood，移除偏离要求的 Go 服务端方向。
+- 新增独立 `tabletalk-server` Blood 包，提供健康检查、注册、登录、Bearer 会话、当前账号和好友房间基础接口。
+- 新增服务端模块边界目录，覆盖认证、房间、联机游戏、协议、Repository 和数据库迁移。
+- 新增服务端设计、联机协议和数据库兼容文档，记录 SQLite、PostgreSQL、MySQL 的实现路线。
+- 保持未登录离线模式不访问服务端，房间筹码继续只作为房间内娱乐记分。
+- 当前服务端使用内存存储，服务重启会清空数据，尚未接入持久化数据库和实时 WebSocket。
+- 将服务端业务代码从单一入口拆分到 `auth`、`room`、`game`、`protocol`、`repository` 和 `database` 目录，主入口只保留启动与路由编排。
+- 将客户端完整迁移到 `tabletalk-app`，包含 Blood 包、游戏核心、UI、平台宿主、原生桥接、资源和锁文件，并同步更新本地构建脚本与 GitHub Actions。
+- 修正文档和资源工具路径，客户端构建、WebAssembly 打包、图标和音效处理均以 `tabletalk-app` 为客户端根目录。
+- GitHub Actions 增加独立 Blood 服务端构建矩阵，仅生成 Linux x86_64 和 Linux arm64 压缩包，并在 Release 中单独上传。
+- 发版脚本同步更新 `tabletalk-server/package.blood` 的版本号，并校验客户端和服务端版本一致。
+- 固化前后端 HTTP 协议，所有 JSON 响应统一使用 `success/message/httpCode/data` Envelope。
+- 增加客户端 HTTP 协议模块和 Web API 适配器，统一 `/api/v1` 路径、Bearer 凭据和 Envelope 状态校验。
+- 认证支持用户名或邮箱，用户名限制为英文字母和数字，并为注册和登录增加验证码流程。
+
 ## 0.5.22 - 2026-12-30 06:58 UTC
 
 - 删除首页底部的素材署名提示，授权与来源信息继续保留在项目文档中。

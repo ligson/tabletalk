@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.blood CHANGELOG.md
+          git add tabletalk-app/package.blood tabletalk-server/package.blood CHANGELOG.md
           git commit -m "chore(release): v${VERSION}"
           git tag "${VERSION}"
           git push --atomic origin "HEAD:${GITHUB_REF_NAME}" "${VERSION}"
@@ -96,11 +96,12 @@ jobs:
 
       - name: Fetch locked Blood packages
         shell: bash
-        run: blood pkg fetch
+        run: cd tabletalk-app && blood pkg fetch
 
       - name: Check and test game rules
         shell: bash
         run: |
+          cd tabletalk-app
           blood check --all-errors
           blood test --show-output
 
@@ -112,9 +113,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "dist/tabletalk-${TARGET}"
-          output="dist/tabletalk-${TARGET}/tabletalk-${TARGET}"
+          output="../dist/tabletalk-${TARGET}/tabletalk-${TARGET}"
+          cd tabletalk-app
           blood build tabletalk.main --target "$TARGET" -o "$output"
-          cp -R assets README.md CHANGELOG.md doc "dist/tabletalk-${TARGET}/"
+          cp -R assets README.md ../CHANGELOG.md ../doc "../dist/tabletalk-${TARGET}/"
+          cd ..
           tar -czf "tabletalk-${VERSION}-${TARGET}.tar.gz" -C dist "tabletalk-${TARGET}"
 
       - name: Upload target package
@@ -140,8 +143,8 @@ jobs:
           version: ${{ env.BLOOD_VERSION }}
       - uses: actions/setup-go@v5
         with:
-          go-version-file: platform/windows/go.mod
-          cache-dependency-path: platform/windows/go.sum
+          go-version-file: tabletalk-app/platform/windows/go.mod
+          cache-dependency-path: tabletalk-app/platform/windows/go.sum
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -174,12 +177,62 @@ jobs:
           path: packages/*
           if-no-files-found: error
 
+  server:
+    name: Build server ${{ matrix.target }}
+    needs: prepare
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            runner: ubuntu-24.04
+          - target: linux-arm64
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          fetch-depth: 1
+      - name: Install Blood
+        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.26
+        with:
+          version: ${{ env.BLOOD_VERSION }}
+      - name: Check server
+        working-directory: tabletalk-server
+        run: |
+          blood check
+          blood test
+      - name: Build server archive
+        env:
+          TARGET: ${{ matrix.target }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p "dist/tabletalk-server-${TARGET}"
+          cd tabletalk-server
+          blood build tabletalk_server.main --target "$TARGET" \
+            -o "../dist/tabletalk-server-${TARGET}/tabletalk-server"
+          cd ..
+          cp -R tabletalk-server/README.md tabletalk-server/auth tabletalk-server/room \
+            tabletalk-server/game tabletalk-server/protocol tabletalk-server/repository \
+            tabletalk-server/database "dist/tabletalk-server-${TARGET}/"
+          tar -czf "tabletalk-server-${VERSION}-${TARGET}.tar.gz" -C dist "tabletalk-server-${TARGET}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tabletalk-server-${{ matrix.target }}
+          path: tabletalk-server-*.tar.gz
+          if-no-files-found: error
+
   publish:
     name: Publish GitHub Release
-    needs: [prepare, build, portable]
+    needs: [prepare, build, portable, server]
     # A cancelled runner can cancel the matrix despite continue-on-error.
     # Explicit workflow cancellations still stop publication.
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.portable.result == 'success' && needs.build.result != 'failure' }}
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.portable.result == 'success' && needs.server.result == 'success' && needs.build.result != 'failure' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Download release notes
@@ -209,6 +262,8 @@ jobs:
           test -s "artifacts/tabletalk-$TAG-web.html"
           test -s "artifacts/tabletalk-$TAG-wasm32.wasm"
           test -s "artifacts/tabletalk-$TAG-macos-arm64.zip"
+          test -s "artifacts/tabletalk-server-$TAG-linux-x64.tar.gz"
+          test -s "artifacts/tabletalk-server-$TAG-linux-arm64.tar.gz"
           flags=(--verify-tag)
           if [[ ${#files[@]} -lt 6 ]]; then
             flags+=(--prerelease)
@@ -218,7 +273,7 @@ jobs:
             if [[ "$file" == *.tar.gz ]]; then tar -tzf "$file" > /dev/null; fi
             printf -- '- %s\n' "${file##*/}" >> release-notes/release-notes.md
           done
-          echo 'Android 为临时签名测试包，Windows 需要 WebView2。下载 HTML 后在本地浏览器打开即可离线使用。' >> release-notes/release-notes.md
+          echo 'Android 为临时签名测试包，Windows 需要 WebView2。下载 HTML 后在本地浏览器打开即可离线使用。服务端仅提供 Linux x86_64 和 Linux arm64 包。' >> release-notes/release-notes.md
           gh release create "$TAG" "${flags[@]}" "${files[@]}" \
             --title "tabletalk $TAG" \
             --notes-file release-notes/release-notes.md

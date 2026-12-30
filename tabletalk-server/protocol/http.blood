@@ -1,0 +1,62 @@
+namespace tabletalk_server
+
+fn response(status: str, content_type: str, body: str) -> str {
+    "HTTP/1.1 $status\r\nContent-Type: $content_type\r\nContent-Length: ${body.len()}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nAccess-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\nConnection: close\r\n\r\n$body"
+}
+
+fn http_code(status: str) -> u64 {
+    if status.starts_with("200 ") { 200 } else if status.starts_with("201 ") { 201 } else if status.starts_with("400 ") { 400 } else if status.starts_with("401 ") { 401 } else if status.starts_with("404 ") { 404 } else if status.starts_with("409 ") { 409 } else { 500 }
+}
+
+fn json_response(status: str, body: str) -> str {
+    response(status, "application/json; charset=utf-8", "{\"success\":true,\"message\":\"操作成功\",\"httpCode\":${http_code(status)},\"data\":$body}")
+}
+
+fn json_error(status: str, message: str) -> str {
+    response(status, "application/json; charset=utf-8", "{\"success\":false,\"message\":\"$message\",\"httpCode\":${http_code(status)},\"data\":{}}")
+}
+
+fn header_end(request: str) -> u64 {
+    try { request.find("\r\n\r\n")? + 4 } catch { std.NotFound { .. } => 0 }
+}
+
+fn request_method(request: str) -> str {
+    let line = request.lines().get_cloned(0) ?? ""
+    line.split(" ").get_cloned(0) ?? ""
+}
+
+fn request_path(request: str) -> str {
+    let line = request.lines().get_cloned(0) ?? ""
+    line.split(" ").get_cloned(1) ?? "/"
+}
+
+fn request_body(request: str) -> str {
+    let start = header_end(request)
+    if start == 0 || start >= request.len() { "" } else { request[start..request.len()] }
+}
+
+fn json_string(body: str, key: str) -> str {
+    let marker = "\"$key\":"
+    let start = try { body.find(marker)? } catch { std.NotFound { .. } => return "" }
+    let rest = body[start + marker.len()..body.len()].trim()
+    if !rest.starts_with("\"") { return "" }
+    let value = rest[1..rest.len()]
+    let end = try { value.find("\"")? } catch { std.NotFound { .. } => return "" }
+    value[0..end].clone()
+}
+
+fn bearer(request: str) -> str {
+    for line in request.lines() {
+        if line.starts_with("Authorization: Bearer ") { return line[21..line.len()].trim() }
+        if line.starts_with("authorization: Bearer ") { return line[21..line.len()].trim() }
+    }
+    ""
+}
+
+fn decode_request(move buffer: std.bytes.Bytes) -> str {
+    try { buffer.to_str()?.clone() } catch { std.Malformed { .. } => "" }
+}
+
+fn accept_client(listener: std.os.Fd) -> Option<std.os.Fd> needs { std.sys.Net } {
+    try { .Some(std.sys.Net.accept(listener)?) } catch { std.sys.IoError { .. } => .None }
+}

@@ -1,0 +1,37 @@
+namespace tabletalk_server
+
+fn user_json(user: User) -> str {
+    "{\"id\":${user.id},\"username\":\"${user.username}\",\"email\":\"${user.email}\",\"token\":\"${user.token}\"}"
+}
+
+fn ascii_letter_or_digit(value: str) -> bool {
+    if value.is_empty() { return false }
+    for c in value.chars() {
+        if !((c >= 48u32 && c <= 57u32) || (c >= 65u32 && c <= 90u32) || (c >= 97u32 && c <= 122u32)) { return false }
+    }
+    true
+}
+
+fn valid_username(value: str) -> bool {
+    value.len() >= 3 && value.len() <= 32 && ascii_letter_or_digit(value)
+}
+
+fn valid_email(value: str) -> bool {
+    if value.len() < 6 || value.contains(" ") { return false }
+    value.contains("@") && value.contains(".")
+}
+
+fn valid_identifier(username: str, email: str) -> bool {
+    (!username.is_empty() && valid_username(username) && email.is_empty()) ||
+    (username.is_empty() && valid_email(email))
+}
+
+fn captcha_question(id: u64) -> Captcha {
+    let left = (id % 8) + 1
+    let right = ((id * 3) % 8) + 1
+    Captcha { id: "captcha_$id", question: "${left} + ${right} = ?", answer: "${left + right}" }
+}
+
+fn authenticate(state: ServerState, token: str) -> Option<User> {
+    find_user_by_token(state, token)
+}

@@ -1,0 +1,60 @@
+namespace tabletalk_server
+
+// Development repository. It is intentionally replaceable by SQLite, PostgreSQL or MySQL adapters.
+struct User {
+    id: u64
+    username: str
+    email: str
+    password: str
+    token: str
+}
+
+struct Captcha {
+    id: str
+    question: str
+    answer: str
+}
+
+struct Room {
+    id: u64
+    code: str
+    owner: u64
+    game: str
+    status: str
+    max_players: u64
+    players: u64
+    created_at: u64
+}
+
+struct ServerState {
+    users: Vec<User>
+    rooms: Vec<Room>
+    next_user: u64
+    next_room: u64
+    captchas: Vec<Captcha>
+    next_captcha: u64
+}
+
+fn find_user_by_name(state: ServerState, name: str) -> Option<User> {
+    for user in state.users { if user.username == name { return .Some(user.clone()) } }
+    .None
+}
+
+fn find_user_by_email(state: ServerState, email: str) -> Option<User> {
+    for user in state.users { if user.email == email { return .Some(user.clone()) } }
+    .None
+}
+
+fn find_user_by_identifier(state: ServerState, identifier: str) -> Option<User> {
+    if identifier.contains("@") { find_user_by_email(state, identifier) } else { find_user_by_name(state, identifier) }
+}
+
+fn captcha_is_valid(state: ServerState, id: str, answer: str) -> bool {
+    for captcha in state.captchas { if captcha.id == id && captcha.answer == answer { return true } }
+    false
+}
+
+fn find_user_by_token(state: ServerState, token: str) -> Option<User> {
+    for user in state.users { if user.token == token { return .Some(user.clone()) } }
+    .None
+}

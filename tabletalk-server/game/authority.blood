@@ -1,0 +1,17 @@
+namespace tabletalk_server
+
+struct ActionEnvelope {
+    room_code: str
+    player_id: u64
+    sequence: u64
+    game: str
+    action: str
+}
+
+fn supported_game(game: str) -> bool {
+    game == "gomoku" || game == "go" || game == "xiangqi" || game == "mahjong"
+}
+
+fn action_is_well_formed(action: ActionEnvelope) -> bool {
+    supported_game(action.game) && !action.room_code.is_empty() && !action.action.is_empty()
+}

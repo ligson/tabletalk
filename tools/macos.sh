@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root/tabletalk-app"
 
-mkdir -p build/macos dist
-app="dist/tabletalk.app"
+mkdir -p "$root/build/macos" "$root/dist"
+app="$root/dist/tabletalk.app"
 version=$(sed -n 's/.*version: "\([^"]*\)".*/\1/p' package.blood)
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -25,7 +26,7 @@ LAUNCHER
   chmod +x "$app/Contents/MacOS/tabletalk"
 fi
 
-cp dist/web/index.html "$app/Contents/Resources/index.html"
+cp "$root/dist/web/index.html" "$app/Contents/Resources/index.html"
 sed "s/@VERSION@/$version/g" platform/macos/Info.plist > "$app/Contents/Info.plist"
 if [[ -f assets/brand/tabletalk-icon.icns ]]; then
   cp assets/brand/tabletalk-icon.icns "$app/Contents/Resources/tabletalk-icon.icns"
@@ -34,7 +35,7 @@ if [[ "$(uname -s)" == Darwin && -x "$(command -v codesign || true)" ]]; then
   codesign --force --deep --sign - "$app"
 fi
 if [[ "$(uname -s)" == Darwin && -x "$(command -v ditto || true)" ]]; then
-  ditto -c -k --sequesterRsrc --keepParent "$app" dist/tabletalk-macos-arm64.zip
+  ditto -c -k --sequesterRsrc --keepParent "$app" "$root/dist/tabletalk-macos-arm64.zip"
 else
-  (cd dist && zip -qr tabletalk-macos-arm64.zip tabletalk.app)
+  (cd "$root/dist" && zip -qr tabletalk-macos-arm64.zip tabletalk.app)
 fi

@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess, sys, wave
 import numpy as np
-out=Path('assets/mahjong')
+out=Path('tabletalk-app/assets/mahjong')
 rate=24000
 rng=np.random.default_rng(23)
 for i in range(68):

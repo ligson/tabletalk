@@ -1,7 +1,7 @@
 from PIL import Image,ImageDraw
 from pathlib import Path
 import numpy as np
-root=Path('assets/mahjong')
+root=Path('tabletalk-app/assets/mahjong')
 src=Image.open(root/'source.png').convert('RGB')
 atlas=Image.new('RGB',(600,400),'#095442')
 with (root/'table.rgba').open('wb') as f:

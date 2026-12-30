@@ -1,0 +1,7 @@
+namespace tabletalk_server
+
+fn schema_version() -> u64 { 1 }
+
+fn base_schema_sql() -> str {
+    "CREATE TABLE users (id BIGINT PRIMARY KEY, username VARCHAR(64) NOT NULL UNIQUE, password_hash TEXT NOT NULL);\nCREATE TABLE rooms (id BIGINT PRIMARY KEY, code VARCHAR(8) NOT NULL UNIQUE, owner_id BIGINT NOT NULL, game VARCHAR(16) NOT NULL, status VARCHAR(16) NOT NULL);\nCREATE TABLE match_events (room_id BIGINT NOT NULL, sequence BIGINT NOT NULL, action_json TEXT NOT NULL, PRIMARY KEY (room_id, sequence));"
+}
