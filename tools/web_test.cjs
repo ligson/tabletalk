@@ -10,8 +10,9 @@ assert.equal(media.mj.length,36);
 assert.equal(media.xq.length,15);
 assert.ok(media.icon.length>100);
 assert.match(html,/data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+/);
+assert.deepEqual(Object.keys(media.actions).sort(),['angang','bugang','hu','minggang','pass','peng']);
 assert.equal(media.sounds.filter(Boolean).length,71);
-assert.match(html,/function actionSound\(kind\)/);
+assert.match(html,/function voice\(kind\)/);
 for (const cls of ['action-peng','action-gang','action-hu','action-pass']) {
   assert.match(html,new RegExp(cls));
 }

@@ -49,6 +49,8 @@ pub fn step(game: u32, seed: u32, input: [u8], mut out: [u8]) -> u32 {
         out[1] = m.last.to_u8()
         out[2] = (m.tail-m.head).to_u8()
         out[3] = m.winner.to_u8()
+        out[185] = m.event.to_u8()
+        out[186] = m.event_tile.to_u8()
         out[4] = if mj_pong(m,0) { 1u8 } else { 0u8 }
         out[5] = if (m.phase == .React || m.drawn != MJ_NONE) && mj_hu(m.hands[0],if m.phase == .React { m.last } else { MJ_NONE }) { 1u8 } else { 0u8 }
         for i in 0..34u64 {

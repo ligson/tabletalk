@@ -36,10 +36,14 @@ fn mj_deal(mut m: Mahjong) {
 fn mj_finish(mut m: Mahjong, seat: u64) {
     m.phase = .Win
     m.winner = seat
+    m.event = 4
+    m.event_tile = m.last
     if seat == 0 { m.wins += 1 } else { m.losses += 1 }
 }
 
 fn mj_claim(mut m: Mahjong, seat: u64, kong: bool) {
+    m.event = if kong { 2 } else { 1 }
+    m.event_tile = m.last
     m.hands[m.seat].count -= 1
     m.seat = seat
     m.hands[seat].tiles[m.last] -= if kong { 3u8 } else { 2u8 }
@@ -50,6 +54,8 @@ fn mj_claim(mut m: Mahjong, seat: u64, kong: bool) {
 }
 
 fn mj_upgrade(mut m: Mahjong, tile: u64) {
+    m.event = if m.hands[m.seat].sets[tile] == 3 { 6 } else { 3 }
+    m.event_tile = tile
     m.hands[m.seat].concealed[tile] = m.hands[m.seat].tiles[tile] == 4
     m.hands[m.seat].tiles[tile] = 0
     m.hands[m.seat].sets[tile] = 4
@@ -132,12 +138,16 @@ fn mj_advance(mut m: Mahjong) {
 
 fn mj_next(mut m: Mahjong) {
     if m.phase != .Announce { return }
+    m.event = 0
+    m.event_tile = MJ_NONE
     m.phase = .React
     mj_resolve(mut m, false)
     mj_advance(mut m)
 }
 
 fn mj_act(mut m: Mahjong, action: MjAction) {
+    m.event = 0
+    m.event_tile = MJ_NONE
     let play = m.phase == .Play && m.seat == 0
     let react = m.phase == .React && m.seat != 0
     if !play && !react { return }
@@ -147,7 +157,7 @@ fn mj_act(mut m: Mahjong, action: MjAction) {
             mj_drop(mut m, i)
             m.phase = .Announce
         }
-        .Pass => { if react { mj_resolve(mut m, true) } }
+        .Pass => { if react { m.event = 5; mj_resolve(mut m, true) } }
         .Pong => { if mj_pong(m, 0) { mj_claim(mut m, 0, false) } }
         .Kong(i) => {
             if !mj_kong(m, i) { return }

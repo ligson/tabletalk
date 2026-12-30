@@ -30,6 +30,8 @@ struct Mahjong {
     last: u64 = MJ_NONE
     drawn: u64 = MJ_NONE
     winner: u64 = 4
+    event: u64 = 0
+    event_tile: u64 = MJ_NONE
     wins: u64 = 0
     losses: u64 = 0
     draws: u64 = 0

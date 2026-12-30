@@ -36,40 +36,20 @@ function image(parent,url,alt=''){
   img.alt=alt;
   img.draggable=false;
 }
-function sound(id){
+function playAudio(data){
   source?.disconnect();
   source=null;
-  if (muted || !media.sounds[id] || !audio) return;
+  if (muted || !data || !audio) return;
   const node=source=audio.createBufferSource();
-  audio.decodeAudioData(decode(media.sounds[id]).buffer).then(buf=>{
+  audio.decodeAudioData(decode(data).buffer).then(buf=>{
     if (node!==source) return;
     node.buffer=buf;
     node.connect(audio.destination);
     node.start();
   }).catch(()=>{source=null});
 }
-function actionSound(kind){
-  if (muted || !audio) return;
-  const patterns={
-    peng:[[185,0,.11],[145,.1,.12]],
-    gang:[[120,0,.12],[165,.1,.12],[215,.2,.14],[270,.31,.18]],
-    hu:[[330,0,.15],[440,.12,.16],[660,.25,.24]],
-    pass:[[240,0,.08]]
-  };
-  const now=audio.currentTime;
-  for(const [frequency,offset,duration] of patterns[kind]||patterns.pass){
-    const oscillator=audio.createOscillator();
-    const gain=audio.createGain();
-    oscillator.type=kind==='pass'?'sine':'triangle';
-    oscillator.frequency.setValueAtTime(frequency,now+offset);
-    gain.gain.setValueAtTime(0.0001,now+offset);
-    gain.gain.exponentialRampToValueAtTime(kind==='hu'?0.075:0.055,now+offset+0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001,now+offset+duration);
-    oscillator.connect(gain).connect(audio.destination);
-    oscillator.start(now+offset);
-    oscillator.stop(now+offset+duration+0.02);
-  }
-}
+function sound(id){playAudio(media.sounds[id]);}
+function voice(kind){playAudio(media.actions[kind]);}
 app.addEventListener('click',()=>{
   if (!audio && window.AudioContext) audio=new AudioContext();
   if (audio?.state==='suspended') audio.resume();
@@ -217,6 +197,7 @@ const tile=i=>i<27?(i%9+1)+'万饼条'[Math.floor(i/9)]:'东南西北中发白'[
 function mahjong(){
   header('麻将',mahjong);
   const seed=crypto.getRandomValues(new Uint32Array(1))[0],history=[];
+  let spokenEvent='';
   const table=el('div',app,'table');
   table.style.backgroundImage='url('+media.mj[34]+')';
   const hand=el('div',app,'tiles hand'),nav=el('nav',app,'mahjong-actions'),info=el('p',app);
@@ -227,6 +208,10 @@ function mahjong(){
   function paint(){
     const [phase,o]=step(3,seed,history);
     const [seat,last,left,winner]=o;
+    const eventNames={1:'peng',2:'minggang',3:'angang',4:'hu',5:'pass',6:'bugang'};
+    const event=eventNames[o[185]];
+    const eventKey=history.length+':'+o[185]+':'+o[186];
+    if(event && eventKey!==spokenEvent){ spokenEvent=eventKey; voice(event); }
     for(const n of [table,hand,nav]) n.replaceChildren();
     const names=['我','南家','西家','北家'];
     for(let p=0;p<4;p++){
@@ -254,15 +239,15 @@ function mahjong(){
     const drawn=seat===0 && phase===1 ? o[74] : 34;
     for(let i=0;i<34;i++){
       for(let j=0;j<o[40+i]-(i===drawn?1:0);j++) addTile(i);
-      if((phase===1||phase===3)&&o[6+i]) button(nav,'杠 · '+tile(i),()=>{actionSound('gang');act(34+i)},'action-btn action-gang');
+      if((phase===1||phase===3)&&o[6+i]) button(nav,'杠 · '+tile(i),()=>act(34+i),'action-btn action-gang');
     }
     if(drawn<34){
       addTile(drawn);
       hand.lastElementChild.style.transform='translateY(-5px)';
     }
-    if(phase===3&&o[4]) button(nav,'碰',()=>{actionSound('peng');act(68)},'action-btn action-peng');
-    if((phase===1||phase===3)&&o[5]) button(nav,'胡',()=>{actionSound('hu');act(70)},'action-btn action-hu');
-    if(phase===3) button(nav,'过',()=>{actionSound('pass');act(69)},'action-btn action-pass');
+    if(phase===3&&o[4]) button(nav,'碰',()=>act(68),'action-btn action-peng');
+    if((phase===1||phase===3)&&o[5]) button(nav,'胡',()=>act(70),'action-btn action-hu');
+    if(phase===3) button(nav,'过',()=>act(69),'action-btn action-pass');
     if(phase===2){
       sound(last+seat%2*34);
       timer=setTimeout(()=>act(71),950);
