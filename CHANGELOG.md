@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.26 - 2026-12-30 09:56 UTC
+
+- 补齐 Linux arm64 交叉链接所需的 `libc6-arm64-cross` 和 `libgcc-s1-arm64-cross` 运行时库，修复 `libm.so.6` 缺失导致的服务端构建失败。
+
 ## 0.5.25 - 2026-12-30 09:48 UTC
 
 - 修复服务端 Linux arm64 构建，改用 x86_64 runner 安装 `gcc-aarch64-linux-gnu` 和 ARM64 glibc sysroot，通过 `BLOOD_CC` wrapper 交叉链接。
