@@ -35,15 +35,20 @@ small,p{color:#bfd4c9;line-height:1.65}
 .table{position:relative;width:min(100%,78vh,760px);aspect-ratio:1;background-size:100% 100%;background-position:center;border-radius:16px;min-height:0;height:auto;margin:auto;font-size:clamp(12px,2vw,16px)}
 .seat,.center{position:absolute;transform:translate(-50%,-50%);width:36%}
 .seat-title{display:inline-block;padding:3px 9px;margin-bottom:3px;border:1px solid #f5d48b99;border-radius:999px;background:#123c35cc;color:#ffe5ae;font-size:.92em;font-weight:800;text-shadow:0 1px 2px #001b18}
+.hand-line{display:flex;align-items:center;justify-content:center;gap:3px;flex-wrap:nowrap}
 .hand-backs{min-height:24px;align-items:flex-end;gap:0;margin-bottom:2px;filter:drop-shadow(0 2px 2px #001b1870)}
 .hand-backs img{width:8%;max-width:20px;min-width:8px;border-radius:2px;margin-left:-2px}
 .hand-backs{flex-wrap:nowrap}
 .hand-backs img{flex:1 1 0;width:auto;max-width:20px;min-width:0}
 .s1 .seat-title,.s3 .seat-title{writing-mode:horizontal-tb;white-space:nowrap;padding:3px 7px;margin:0 auto 5px;vertical-align:middle;font-size:.78em}
+.s1 .hand-line,.s3 .hand-line{flex-direction:column;gap:5px}
 .s1 .hand-backs,.s3 .hand-backs{flex-direction:column;flex-wrap:nowrap;width:28px;min-height:390px;height:390px;align-items:center;justify-content:center;margin:0 auto}
 .s1 .hand-backs img,.s3 .hand-backs img{width:25px;height:34px;min-width:25px;max-width:25px;margin:-4px 0 0;border-radius:3px}
 .s1 .hand-backs img{transform:rotate(90deg)}
 .s3 .hand-backs img{transform:rotate(-90deg)}
+.public-river{position:absolute;z-index:1;left:50%;top:50%;transform:translate(-50%,-50%);width:48%;height:42%;padding:4px 7%;display:flex;align-content:center;justify-content:center;align-items:center;flex-wrap:wrap;gap:2px;overflow:hidden}
+.public-river img{width:9%;max-width:24px;min-width:11px;filter:drop-shadow(0 1px 1px #001b1870)}
+.center{z-index:3}
 .s0{left:50%;top:81%}.s1{left:80%;top:49%}.s2{left:50%;top:19%}.s3{left:20%;top:49%}
 .center{left:50%;top:50%;width:19%;color:#ffe1a0}
 .center img{width:clamp(26px,6vw,46px);display:block;margin:auto}
@@ -64,6 +69,7 @@ small,p{color:#bfd4c9;line-height:1.65}
 .action-pass{background:linear-gradient(145deg,#547b7a,#263f43);color:#e5f4ec}
 @media(max-width:600px){.hand button{width:12%}.hand{max-width:355px}button{padding:9px 12px}}
 @media(max-height:480px){.table{width:min(94vw,76vh)}.tiles img{max-width:17px}.center img{width:23px}.hand button{max-width:32px}main{padding-top:3px}header,.hand,p{margin:4px auto}button{padding:5px 10px}}
+@media(min-width:700px){body{overflow:hidden}.table{width:min(100%,calc(100vh - 245px),760px)}}
 </style>
 <main id="app">正在打开手谈…</main>
 <script>

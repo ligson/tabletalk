@@ -220,9 +220,12 @@ function mahjong(){
       const concealedCount=o[base+171], meldCount=o[base+172];
       const title=el('div',zone,'seat-title',(p===seat?'◆ ':'')+names[p]+' · 手牌 '+(concealedCount+meldCount)+' 张');
       title.title='暗牌 '+concealedCount+' 张 · 牌组 '+meldCount+' 张';
-      const backs=el('div',zone,'tiles hand-backs '+(p===1||p===3?'side-hand':''));
-      for(let i=0;i<Math.min(concealedCount,14);i++) image(backs,media.mj[35],'牌背');
-      const sets=el('div',zone,'tiles sets');
+      const line=el('div',zone,'hand-line');
+      if(p!==0){
+        const backs=el('div',line,'tiles hand-backs '+(p===1||p===3?'side-hand':''));
+        for(let i=0;i<Math.min(concealedCount,14);i++) image(backs,media.mj[35],'牌背');
+      }
+      const sets=el('div',line,'tiles sets');
       for(let i=0;i<34;i++){
         const count=o[base+137+i];
         for(let j=0;j<Math.min(count,4);j++){
@@ -230,11 +233,13 @@ function mahjong(){
           image(sets,media.mj[hidden?35:i]);
         }
       }
-      const river=el('div',zone,'tiles');
-      for(let i=Math.max(0,o[base]-9);i<o[base];i++) image(river,media.mj[o[base+1+i]]);
+    }
+    const publicRiver=el('div',table,'public-river');
+    for(let p=0;p<4;p++){
+      const base=80+p*180;
+      for(let i=0;i<o[base];i++) image(publicRiver,media.mj[o[base+1+i]],'公共弃牌');
     }
     const mid=el('div',table,'center','余 '+left);
-    if(last<34) image(mid,media.mj[last],tile(last));
     function addTile(i){
       const b=button(hand,'',()=>act(i));
       b.disabled=phase!==1;
