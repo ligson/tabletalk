@@ -157,6 +157,7 @@ tabletalk/
 │       └── xiangqi/         # 中国象棋阵形与合法走法
 ├── ui/                      # 菜单、棋盘和牌桌界面
 ├── assets/                  # 棋盘、棋子、牌面和音效
+│   └── brand/               # tabletalk 品牌图标与平台格式
 ├── native/                  # 平台媒体桥接代码
 ├── tools/                   # 资源生成与处理脚本
 ├── desktop.blood            # 桌面窗口和媒体资源上传

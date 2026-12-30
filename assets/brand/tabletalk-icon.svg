@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">tabletalk 手谈</title>
+  <desc id="desc">金色棋盘上的黑白棋子，象征熟人之间的棋牌与交流</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d5b50"/><stop offset="1" stop-color="#082622"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe4a4"/><stop offset=".5" stop-color="#d9a74f"/><stop offset="1" stop-color="#9b6425"/></linearGradient>
+    <radialGradient id="black" cx="32%" cy="24%"><stop offset="0" stop-color="#667873"/><stop offset=".42" stop-color="#1d2b2a"/><stop offset="1" stop-color="#050b0b"/></radialGradient>
+    <radialGradient id="white" cx="32%" cy="24%"><stop offset="0" stop-color="#fffdf1"/><stop offset=".5" stop-color="#f0dcae"/><stop offset="1" stop-color="#a9783c"/></radialGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#020d0b" flood-opacity=".55"/></filter>
+  </defs>
+  <rect x="28" y="28" width="968" height="968" rx="224" fill="url(#bg)"/>
+  <path d="M170 730c98 106 221 160 352 160 132 0 254-54 352-160" fill="none" stroke="#ffe4a4" stroke-opacity=".18" stroke-width="18" stroke-linecap="round"/>
+  <g filter="url(#shadow)">
+    <rect x="164" y="150" width="696" height="696" rx="44" fill="url(#gold)"/>
+    <rect x="204" y="190" width="616" height="616" rx="12" fill="#d8a35a" stroke="#7b4c20" stroke-width="12"/>
+    <g stroke="#71461e" stroke-width="10" stroke-linecap="round" opacity=".92"><path d="M326 190v616M448 190v616M570 190v616M692 190v616"/><path d="M204 312h616M204 434h616M204 556h616M204 678h616"/></g>
+    <path d="M204 190h616M204 806h616M204 190v616M820 190v616" fill="none" stroke="#ffe4a4" stroke-width="7" opacity=".7"/>
+    <circle cx="448" cy="434" r="112" fill="url(#black)" stroke="#07100f" stroke-width="14"/>
+    <circle cx="570" cy="556" r="112" fill="url(#white)" stroke="#835323" stroke-width="14"/>
+    <circle cx="414" cy="396" r="24" fill="#fff" opacity=".24"/><circle cx="536" cy="518" r="24" fill="#fff" opacity=".72"/>
+  </g>
+  <circle cx="278" cy="884" r="15" fill="#ffe4a4" opacity=".9"/><circle cx="326" cy="884" r="15" fill="#ffe4a4" opacity=".55"/><circle cx="374" cy="884" r="15" fill="#ffe4a4" opacity=".3"/>
+</svg>

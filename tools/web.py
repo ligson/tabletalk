@@ -55,10 +55,12 @@ def atlas(game, layout):
 sounds = [f"mahjong/{i}" for i in range(68)] + [None, "xiangqi/select", "xiangqi/move", "xiangqi/capture"]
 media = {
     "wasm": encode((OUT / "rules.wasm").read_bytes()),
+    "icon": encode((ROOT / "assets" / "brand" / "tabletalk-icon.svg").read_bytes()),
     "xq": atlas("xiangqi", [(1, 1000, 1104), (14, 104, 104)]),
     "mj": atlas("mahjong", [(34, 64, 92), (1, 1604, 784), (1, 52, 72)]),
     "sounds": [encode((ROOT / "assets" / (s + ".wav")).read_bytes()) if s else "" for s in sounds],
 }
 page = (WEB / "index.html").read_text().replace("/*MEDIA*/", json.dumps(media))
+page = page.replace("/*ICON*/", media["icon"])
 page = page.replace("/*APP*/", (WEB / "app.js").read_text())
 (OUT / "index.html").write_text(page, encoding="utf-8")

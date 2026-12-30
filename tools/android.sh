@@ -14,7 +14,7 @@ mkdir "$work/assets" "$work/classes"
 cp dist/web/index.html "$work/assets/"
 javac --release 8 -classpath "$jar" -d "$work/classes" platform/android/MainActivity.java
 "$tools/d8" --min-api 26 --lib "$jar" --output "$work" "$work"/classes/org/tabletalk/offline/*.class
-"$tools/aapt" package -f -M platform/android/AndroidManifest.xml -I "$jar" -A "$work/assets" \
+"$tools/aapt" package -f -M platform/android/AndroidManifest.xml -S platform/android/res -I "$jar" -A "$work/assets" \
   --version-name "$version" --version-code "$code" -F "$work/base.apk"
 (cd "$work" && zip -q base.apk classes.dex)
 "$tools/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"

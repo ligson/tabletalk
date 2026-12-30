@@ -8,6 +8,8 @@ const engine = vm.runInNewContext('('+html.slice(html.indexOf('function engine('
 const step = engine(Buffer.from(media.wasm,'base64'));
 assert.equal(media.mj.length,36);
 assert.equal(media.xq.length,15);
+assert.ok(media.icon.length>100);
+assert.match(html,/data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+/);
 assert.equal(media.sounds.filter(Boolean).length,71);
 assert.match(html,/function actionSound\(kind\)/);
 for (const cls of ['action-peng','action-gang','action-hu','action-pass']) {

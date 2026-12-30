@@ -27,6 +27,9 @@ fi
 
 cp dist/web/index.html "$app/Contents/Resources/index.html"
 sed "s/@VERSION@/$version/g" platform/macos/Info.plist > "$app/Contents/Info.plist"
+if [[ -f assets/brand/tabletalk-icon.icns ]]; then
+  cp assets/brand/tabletalk-icon.icns "$app/Contents/Resources/tabletalk-icon.icns"
+fi
 if [[ "$(uname -s)" == Darwin && -x "$(command -v codesign || true)" ]]; then
   codesign --force --deep --sign - "$app"
 fi

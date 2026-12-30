@@ -10,6 +10,8 @@
 	<string>tabletalk</string>
 	<key>CFBundleIdentifier</key>
 	<string>org.ligson.tabletalk</string>
+	<key>CFBundleIconFile</key>
+	<string>tabletalk-icon</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
