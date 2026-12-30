@@ -172,12 +172,35 @@ jobs:
           path: packages/*
           if-no-files-found: error
 
+  macos:
+    name: Build macOS app
+    needs: prepare
+    permissions:
+      contents: read
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          persist-credentials: false
+      - name: Build signed local macOS app
+        run: bash tools/macos.sh
+      - name: Package macOS app
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: cp dist/tabletalk-macos-arm64.zip "tabletalk-$VERSION-macos-arm64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tabletalk-macos
+          path: tabletalk-*-macos-arm64.zip
+          if-no-files-found: error
+
   publish:
     name: Publish GitHub Release
-    needs: [prepare, build, portable]
+    needs: [prepare, build, portable, macos]
     # A cancelled runner can cancel the matrix despite continue-on-error.
     # Explicit workflow cancellations still stop publication.
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.portable.result == 'success' && needs.build.result != 'failure' }}
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.portable.result == 'success' && needs.macos.result == 'success' && needs.build.result != 'failure' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Download release notes
@@ -206,8 +229,9 @@ jobs:
           test -s "artifacts/tabletalk-$TAG-windows-x64.exe"
           test -s "artifacts/tabletalk-$TAG-web.html"
           test -s "artifacts/tabletalk-$TAG-wasm32.wasm"
+          test -s "artifacts/tabletalk-$TAG-macos-arm64.zip"
           flags=(--verify-tag)
-          if [[ ${#files[@]} -lt 5 ]]; then
+          if [[ ${#files[@]} -lt 6 ]]; then
             flags+=(--prerelease)
           fi
           printf '\n## 本次构建包\n' >> release-notes/release-notes.md

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.19 - 2026-12-30 02:43 UTC
+
+- 增加 macOS ARM64 原生应用包，使用系统 WebKit 打开离线客户端，并接入 GitHub Release 自动构建。
+- GitHub Release 现在要求 Linux、macOS、Windows、Android、Web 和 WebAssembly 包全部生成后才发布。
+
 ## 0.5.18 - 2026-12-30 01:23 UTC
 
 - 2026-12-30 01:06 UTC · 新增 Windows x64、Android 测试 APK 和离线网页构建。共用 Blood WebAssembly 规则、触控界面、棋牌素材和声音。
