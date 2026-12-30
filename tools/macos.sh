@@ -30,4 +30,8 @@ sed "s/@VERSION@/$version/g" platform/macos/Info.plist > "$app/Contents/Info.pli
 if [[ "$(uname -s)" == Darwin && -x "$(command -v codesign || true)" ]]; then
   codesign --force --deep --sign - "$app"
 fi
-ditto -c -k --sequesterRsrc --keepParent "$app" dist/tabletalk-macos-arm64.zip
+if [[ "$(uname -s)" == Darwin && -x "$(command -v ditto || true)" ]]; then
+  ditto -c -k --sequesterRsrc --keepParent "$app" dist/tabletalk-macos-arm64.zip
+else
+  (cd dist && zip -qr tabletalk-macos-arm64.zip tabletalk.app)
+fi
