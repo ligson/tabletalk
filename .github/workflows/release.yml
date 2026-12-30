@@ -270,7 +270,7 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
-          mapfile -t files < <(find artifacts -type f -name "tabletalk-$TAG-*" -print)
+          mapfile -t files < <(find artifacts -type f \( -name "tabletalk-$TAG-*" -o -name "tabletalk-server-$TAG-*" \) -print)
           test -s "artifacts/tabletalk-$TAG-linux-x64.tar.gz"
           test -s "artifacts/tabletalk-$TAG-android-test.apk"
           test -s "artifacts/tabletalk-$TAG-windows-x64.exe"
@@ -280,7 +280,7 @@ jobs:
           test -s "artifacts/tabletalk-server-$TAG-linux-x64.tar.gz"
           test -s "artifacts/tabletalk-server-$TAG-linux-arm64.tar.gz"
           flags=(--verify-tag)
-          if [[ ${#files[@]} -lt 6 ]]; then
+          if [[ ${#files[@]} -lt 8 ]]; then
             flags+=(--prerelease)
           fi
           printf '\n## 本次构建包\n' >> release-notes/release-notes.md

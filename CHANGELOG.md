@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.28 - 2026-12-30 10:12 UTC
+
+- 修复 Release 发布步骤的附件筛选条件，确保 `tabletalk-server` Linux x86_64 和 Linux arm64 压缩包会被上传到 GitHub Release。
+
 ## 0.5.27 - 2026-12-30 10:02 UTC
 
 - 修正 ARM64 交叉编译 wrapper 的 sysroot，使用系统根目录配合 `/usr/aarch64-linux-gnu` 目标库，避免 `libm.so.6` 被错误解析到嵌套 sysroot 路径。
