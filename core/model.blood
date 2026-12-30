@@ -14,8 +14,10 @@ struct State {
     screen: Screen = .Menu
     difficulty: Difficulty = .Normal
     board: [u8; 225] = [0u8; 225]
-    go_board: [u8; 361] = [0u8; 361]
-    go_turn: u8 = 1u8
+    go: GoGame = GoGame {}
+    target: Screen = .Gomoku
+    dual: bool = false
+    invalid_go: bool = false
     xq: XqGame = XqGame {}
     xq_art: [ui.ImageId; 15] = [ui.ImageId.none(); 15]
     xq_effect: XqEffect = .Silent
@@ -27,4 +29,4 @@ struct State {
     games: u64 = 0
 }
 @derive(Copy, Eq)
-enum Msg { MjNext(u64), ToggleSound, ChooseMahjong, MahjongAction(MjAction), ChooseGomoku, ChooseGo, ChooseXiangqi, ChooseEasy, ChooseNormal, ChooseHard, Cell(u64), GoCell(u64), XiangqiCell(u64), Reset, Back }
+enum Msg { MjNext(u64), ToggleSound, ChooseMahjong, MahjongAction(MjAction), ChooseGomoku, ChooseGo, ChooseXiangqi, ChooseEasy, ChooseNormal, ChooseHard, ChooseDual, Reply(u64), Cell(u64), GoCell(u64), XiangqiCell(u64), Reset, Back }

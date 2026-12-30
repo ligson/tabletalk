@@ -19,6 +19,38 @@ pub fn step(game: u32, seed: u32, input: [u8], mut out: [u8]) -> u32 {
         }
         return 4
     }
+    let level = if seed == 0 { Difficulty.Easy } else if seed == 1 { Difficulty.Normal } else { Difficulty.Hard }
+    if game == 4 && input.len == 90 {
+        let b = [0u8;90]
+        for i in 0..90u64 { b[i] = input[i] }
+        let id = xq_ai(b,2,level)
+        out[0] = (id/90).to_u8()
+        out[1] = (id%90).to_u8()
+        return 1
+    }
+    // 361 points followed by turn, ko (LE16), passes and optional move (LE16).
+    if game == 5 && input.len == 367 {
+        let g = GoGame { turn:input[361], ko:input[362].to_u64()+256*input[363].to_u64(), passes:input[364].to_u64() }
+        for i in 0..361u64 { g.board[i] = input[i] }
+        let cell = if seed < 3 { go_ai(g,level) } else { input[365].to_u64()+256*input[366].to_u64() }
+        if !go_play(mut g,cell) { return 2 }
+        for i in 0..361u64 { out[i] = g.board[i] }
+        out[361] = g.turn
+        out[362] = (g.ko%256).to_u8()
+        out[363] = (g.ko/256).to_u8()
+        out[364] = g.passes.to_u8()
+        out[365] = (cell%256).to_u8()
+        out[366] = (cell/256).to_u8()
+        if g.passes == 2 {
+            for side in 1..3u64 {
+                let area = go_area(g.board,side.to_u8())
+                out[365+2*side] = (area%256).to_u8()
+                out[366+2*side] = (area/256).to_u8()
+            }
+            return 3
+        }
+        return 1
+    }
     if game == 2 {
         let g = XqGame { board: xq_initial() }
         let effect = XqEffect.Silent
@@ -37,20 +69,33 @@ pub fn step(game: u32, seed: u32, input: [u8], mut out: [u8]) -> u32 {
     if game == 3 {
         let m = Mahjong { seed: seed.to_u64() }
         mj_deal(mut m)
+        // Public discards in play order. A claim removes the latest discard
+        // even when the computer immediately discards another tile.
+        let river: u64 = 0
         for v in input {
+            let previous = m.seat
+            let count = m.hands[previous].count
             if v < 34 { mj_act(mut m,.Drop(v.to_u64())) }
             else if v < 68 { mj_act(mut m,.Kong(v.to_u64()-34)) }
             else if v == 68 { mj_act(mut m,.Pong) }
             else if v == 69 { mj_act(mut m,.Pass) }
             else if v == 70 { mj_act(mut m,.Hu) }
             else if v == 71 { mj_next(mut m) }
+            if m.hands[previous].count < count { river -= 1 }
+            if m.phase == .Announce && (m.seat != previous || m.hands[previous].count > count) {
+                out[800+river] = m.last.to_u8()
+                river += 1
+            }
         }
         out[0] = m.seat.to_u8()
         out[1] = m.last.to_u8()
         out[2] = (m.tail-m.head).to_u8()
         out[3] = m.winner.to_u8()
-        out[185] = m.event.to_u8()
-        out[186] = m.event_tile.to_u8()
+        out[75] = m.head.to_u8()
+        out[76] = m.tail.to_u8()
+        out[77] = river.to_u8()
+        out[78] = m.event.to_u8()
+        out[79] = m.event_tile.to_u8()
         out[4] = if mj_pong(m,0) { 1u8 } else { 0u8 }
         out[5] = if (m.phase == .React || m.drawn != MJ_NONE) && mj_hu(m.hands[0],if m.phase == .React { m.last } else { MJ_NONE }) { 1u8 } else { 0u8 }
         for i in 0..34u64 {

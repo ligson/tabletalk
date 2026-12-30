@@ -1,0 +1,98 @@
+namespace tabletalk
+
+const GO_PASS: u64 = 361
+
+@derive(Copy)
+struct GoGame {
+    board: [u8;361] = [0u8;361]
+    turn: u8 = 1
+    ko: u64 = GO_PASS
+    passes: u64 = 0
+    last: u64 = GO_PASS
+}
+
+fn go_neighbor(i: u64, d: u64) -> u64 {
+    if d == 0 && i%19 > 0 { return i-1 }
+    if d == 1 && i%19 < 18 { return i+1 }
+    if d == 2 && i >= 19 { return i-19 }
+    if d == 3 && i < 342 { return i+19 }
+    GO_PASS
+}
+
+@derive(Copy)
+struct GoGroup {
+    points: [u64;361] = [0u64;361]
+    count: u64 = 0
+    libs: u64 = 0
+    black: bool = false
+    white: bool = false
+}
+
+// Count distinct liberties. For empty areas also record bordering colors.
+fn go_group(b: [u8;361], start: u64) -> GoGroup {
+    let g = GoGroup { count:1 }
+    let seen = [false;361]
+    seen[start] = true
+    g.points[0] = start
+    let k = 0u64
+    while k < g.count {
+        for d in 0..4u64 {
+            let j = go_neighbor(g.points[k],d)
+            if j == GO_PASS || seen[j] { continue }
+            seen[j] = true
+            if b[j] == b[start] {
+                g.points[g.count] = j
+                g.count += 1
+            } else if b[j] == 0 { g.libs += 1 }
+            else if b[j] == 1 { g.black = true }
+            else { g.white = true }
+        }
+        k += 1
+    }
+    g
+}
+
+fn go_play(mut g: GoGame, i: u64) -> bool {
+    if g.passes >= 2 || i > GO_PASS { return false }
+    if i == GO_PASS {
+        g.passes += 1
+        g.last = GO_PASS
+        g.ko = GO_PASS
+        g.turn = 3-g.turn
+        return true
+    }
+    if i == g.ko || g.board[i] != 0 { return false }
+    g.board[i] = g.turn
+    let taken = 0u64
+    let single = GO_PASS
+    for d in 0..4u64 {
+        let j = go_neighbor(i,d)
+        if j == GO_PASS || g.board[j] != 3-g.turn { continue }
+        let enemy = go_group(g.board,j)
+        if enemy.libs != 0 { continue }
+        for k in 0..enemy.count { g.board[enemy.points[k]] = 0 }
+        taken += enemy.count
+        single = j
+    }
+    let own = go_group(g.board,i)
+    if own.libs == 0 { g.board[i] = 0; return false }
+    g.ko = if taken == 1 && own.count == 1 && own.libs == 1 { single } else { GO_PASS }
+    g.last = i
+    g.turn = 3-g.turn
+    g.passes = 0
+    true
+}
+
+// Stones plus surrounded empty points. White receives 7.5 komi.
+fn go_area(b: [u8;361], side: u8) -> u64 {
+    let seen = [false;361]
+    let total = 0u64
+    for i in 0..361u64 {
+        if b[i] == side { total += 1 }
+        if seen[i] || b[i] != 0 { continue }
+        let area = go_group(b,i)
+        for k in 0..area.count { seen[area.points[k]] = true }
+        if area.black != area.white && area.black == (side == 1) { total += area.count }
+    }
+    total
+}

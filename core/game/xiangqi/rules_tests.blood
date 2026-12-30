@@ -61,3 +61,17 @@ test "xiangqi checkmate locks the game" {
     assert g.checked && g.winner == 1
     assert xq_click(mut g,4) == .Silent
 }
+
+test "xiangqi AI finds mate and saves a checked general" {
+    let b = [0u8;90]
+    b[4] = 11; b[85] = 1
+    b[67] = 15; b[75] = 17; b[77] = 17
+    let id = xq_ai(b,2,.Hard)
+    let g = XqGame { board:b, turn:2, selected:id/90 }
+    let _ = xq_click(mut g,id%90)
+    assert g.winner == 2
+    b[67] = 5
+    assert xq_in_check(b,2)
+    let escape = xq_ai(b,2,.Normal)
+    assert xq_legal(b,escape/90,escape%90)
+}

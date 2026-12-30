@@ -33,17 +33,29 @@ fn paint_grid(mut c: ui.canvas.Ctx) {
     }
 }
 
-fn draw_difficulty(_s: State, mut v: ui.View<Msg>) {
+fn start_match(mut s: State, level: Difficulty, dual: bool) {
+    s.screen = s.target
+    s.difficulty = level
+    s.dual = dual
+    s.invalid_go = false
+    s.go = GoGame {}
+    s.xq = XqGame { board:xq_initial() }
+    s.sound_failed = false
+    s.serial += 1
+}
+
+fn draw_difficulty(s: State, mut v: ui.View<Msg>) {
     let t = ui.Theme.dark()
     let bg = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x151b24u32, 1.0)), pad: ui.Insets.all(42.0) })
     let title = v.style(ui.Style { font: ui.Font.sized(28.0, ui.FACE_SEMIBOLD), color: .Some(t.text) })
     let sub = v.style(ui.Style { font: ui.Font.sized(14.0, ui.FACE_REGULAR), color: .Some(t.muted) })
     v.col("root", ui.Box { h: .Fill, gap: 18.0, align: .Center, style: bg }) { mut v =>
-        v.text("title", "五子棋 · 选择难度", title)
-        v.text("sub", "黑子先行，你执黑，电脑执白", sub)
+        v.text("title", if s.target == .Go { "围棋 · 选择难度" } else if s.target == .Xiangqi { "中国象棋 · 选择难度" } else { "五子棋 · 选择难度" }, title)
+        v.text("sub", if s.target == .Xiangqi { "你执红先行，电脑执黑" } else { "你执黑先行，电脑执白" }, sub)
         v.button("easy", "简单", .ChooseEasy)
         v.button("normal", "中级", .ChooseNormal)
         v.button("hard", "困难", .ChooseHard)
+        if s.target != .Gomoku { v.button("dual","同屏双人",.ChooseDual) }
         v.button("back", "返回游戏选择", .Back)
     }
 }
@@ -120,28 +132,55 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         .MahjongAction(action) => {
             if s.screen == .Mahjong { mj_act(mut s.mahjong, action) }
         }
-        .ChooseGomoku => s.screen = .Difficulty
-        .ChooseGo => { s.screen = .Go; s.go_board = [0u8; 361]; s.go_turn = 1u8 }
-        .ChooseXiangqi => { s.screen = .Xiangqi; s.xq = XqGame { board: xq_initial() }; s.sound_failed = false }
-        .ChooseEasy => { s.difficulty = .Easy; s.screen = .Gomoku }
-        .ChooseNormal => { s.difficulty = .Normal; s.screen = .Gomoku }
-        .ChooseHard => { s.difficulty = .Hard; s.screen = .Gomoku }
-        .Back => { s.screen = .Menu; s.board = [0u8; 225]; s.go_board = [0u8; 361]; s.xq = XqGame {}; s.result = .Playing; s.go_turn = 1u8 }
+        .ChooseGomoku => { s.target = .Gomoku; s.screen = .Difficulty }
+        .ChooseGo => { s.target = .Go; s.screen = .Difficulty }
+        .ChooseXiangqi => { s.target = .Xiangqi; s.screen = .Difficulty }
+        .ChooseEasy => start_match(mut s,.Easy,false)
+        .ChooseNormal => start_match(mut s,.Normal,false)
+        .ChooseHard => start_match(mut s,.Hard,false)
+        .ChooseDual => start_match(mut s,.Normal,true)
+        .Back => { s.serial += 1; s.screen = .Menu; s.board = [0u8; 225]; s.result = .Playing }
         .Reset => {
             if s.screen == .Mahjong { mj_deal(mut s.mahjong) }
-            else if s.screen == .Go { s.go_board = [0u8; 361]; s.go_turn = 1u8 }
-            else if s.screen == .Xiangqi { s.xq = XqGame { board: xq_initial() }; s.sound_failed = false }
+            else if s.screen == .Go || s.screen == .Xiangqi {
+                let level = s.difficulty
+                let dual = s.dual
+                start_match(mut s,level,dual)
+            }
             else { s.board = [0u8; 225]; s.result = .Playing }
         }
         .GoCell(cell) => {
-            if s.go_board[cell] != 0u8 { return cmds }
-            s.go_board[cell] = s.go_turn
-            s.go_turn = if s.go_turn == 1u8 { 2u8 } else { 1u8 }
+            if s.screen != .Go || s.go.passes >= 2 || (!s.dual && s.go.turn == 2) { return cmds }
+            let valid = go_play(mut s.go,cell)
+            s.invalid_go = !valid
+            if valid && !s.dual && s.go.passes < 2 {
+                s.serial += 1
+                cmds.after(std.time.millis(260), .Reply(s.serial))
+            }
         }
         .XiangqiCell(cell) => {
-            if s.screen == .Xiangqi {
+            if s.screen == .Xiangqi && (s.dual || s.xq.turn == 1) {
                 let effect = xq_click(mut s.xq, cell)
                 if effect != .Silent { s.xq_effect = effect; s.xq_serial += 1 }
+                if !s.dual && s.xq.turn == 2 && s.xq.winner == 0 {
+                    s.serial += 1
+                    cmds.after(std.time.millis(260), .Reply(s.serial))
+                }
+            }
+        }
+        .Reply(ticket) => {
+            if s.dual || ticket != s.serial { return cmds }
+            if s.screen == .Go && s.go.turn == 2 && s.go.passes < 2 {
+                let cell = go_ai(s.go,s.difficulty)
+                let valid = go_play(mut s.go,cell)
+                s.invalid_go = !valid
+            }
+            if s.screen == .Xiangqi && s.xq.turn == 2 && s.xq.winner == 0 {
+                let id = xq_ai(s.xq.board,2,s.difficulty)
+                s.xq.selected = id/90
+                let effect = xq_click(mut s.xq,id%90)
+                s.xq_effect = effect
+                s.xq_serial += 1
             }
         }
         .Cell(cell) => {

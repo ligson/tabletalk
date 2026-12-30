@@ -1,0 +1,83 @@
+main.mahjong{
+  height:100vh;height:100dvh;padding:6px;
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+  justify-items:center;align-items:center;gap:5px
+}
+.mahjong header{width:min(100%,780px);margin:0}
+.mahjong header button{padding:6px 12px;font-size:14px}
+.stage{width:100%;height:100%;container-type:size;display:grid;place-items:center}
+.table{
+  width:min(100cqw,100cqh,800px);aspect-ratio:1;
+  position:relative;container-type:inline-size;border-radius:5%;
+  background:linear-gradient(135deg,#edd0a6,#ac7953 32%,#d8ad82 55%,#85573a);
+  box-shadow:inset 0 2px 3px #fff9,inset 0 -3px 4px #45220d,0 6px 18px #00161399
+}
+.table:before,.table:after{content:"";position:absolute;inset:2.6%;border-radius:3%}
+.table:before{
+  background:radial-gradient(ellipse,#177a61,#085347 72%,#063930),var(--felt) center/cover;
+  background-blend-mode:soft-light;
+  box-shadow:0 0 0 2px #754f34,0 0 0 3px #edca91,inset 0 3px 16px #001812cc
+}
+.table:after{inset:3.8%;border:1px solid #f4d68a45;pointer-events:none}
+.seat-title{
+  position:absolute;font:bold 2.2cqw/1.6 system-ui;color:#fbebc7;
+  background:#052c27c9;border:1px solid #e0b87277;border-radius:1.4cqw;
+  width:15%;white-space:nowrap
+}
+.active .seat-title{background:#ffde94;color:#46280b;box-shadow:0 1px 7px #ffcd6044}
+.s2 .seat-title{top:6%;left:5%}
+.s1 .seat-title{top:6%;right:5%}
+.s3 .seat-title{bottom:6%;left:5%}
+.s0 .seat-title{bottom:6%;right:5%}
+.hand-line,.rail{
+  position:absolute;display:flex;align-items:center;justify-content:center;
+  filter:drop-shadow(0 .35cqw .28cqw #001b18aa)
+}
+.hand-line{width:70%;height:6%;left:15%;top:5.2%;gap:.65cqw}
+
+.s1 .hand-line{transform:rotate(90deg);transform-origin:50% 44.8cqw}
+.s3 .hand-line{transform:rotate(-90deg);transform-origin:50% 44.8cqw}
+.s0 .hand-line{top:88.8%}
+.hand-backs,.sets{display:flex;flex:none}
+.hand-backs img{display:block;width:3.15cqw;height:auto;transform:rotate(180deg)}
+.sets img{display:block;width:3.3cqw;height:auto;border-radius:.4cqw}
+.rail{
+  left:18%;width:64%;top:12%;height:5.4%;transform-origin:50% 38cqw;
+  border-radius:.6cqw;background:#032d28aa;box-shadow:inset 0 2px 4px #001912,0 1px #ffffff35
+}
+.stack{position:relative;width:calc(100% / 17);height:100%}
+.stack i,.drawing{
+  display:block;position:absolute;inset:6% 1% 10%;border-radius:.5cqw;
+  background:linear-gradient(150deg,#3eaf8e,#108165 65%,#0d674b);
+  box-shadow:inset 0 0 0 1px #053d31,inset 0 2px #82d6b5,0 .45cqw #fbeac6,0 .62cqw #05281f
+}
+.stack i+i{transform:translateY(-.7cqw)}
+.stack .next{background:linear-gradient(135deg,#98efbd,#13aa78);outline:1px solid #ffe9a4}
+.drawing{inset:auto;width:3.7%;height:4.6%;pointer-events:none;z-index:3}
+.public-river{position:absolute;inset:19%;display:grid}
+.public-river div{min-height:0;min-width:0;padding:.14cqw;position:relative}
+.public-river img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 1px 1px #001b1899)}
+.latest img{filter:drop-shadow(0 0 3px #ffb31e)}
+.latest:after{content:"";position:absolute;inset:2% 6%;border:.38cqw solid #ffbc36;border-radius:.6cqw}
+.center{
+  position:absolute;inset:43%;border-radius:18%;display:grid;place-content:center;
+  background:radial-gradient(circle,#153937,#061b1e);color:#fff1be;
+  box-shadow:0 0 0 .3cqw #e5bf82,0 0 0 .6cqw #082d27,0 .5cqw 1cqw #001b18bb,inset 0 0 0 .6cqw #28514b
+}
+.center small{font:500 2.1cqw/1.3 system-ui;color:#e3c693}
+.remaining{font:700 4.5cqw/1.05 system-ui;font-variant-numeric:tabular-nums}
+.hand,.decision{display:flex;justify-content:center;align-items:center;width:100%}
+.hand{gap:1px;height:min(9.6vw,9vh,76px)}
+.hand button{border:0;background:none;padding:0;width:min(6.65%,6.25vh,53px);border-radius:4px}
+.hand img{width:100%;display:block}
+.hand button:disabled{cursor:default}
+.decision{min-height:42px;gap:8px}
+.decision p{margin:0;font-size:14px;color:#ffe6ae}
+.mahjong-actions{gap:5px}
+.mahjong-actions:empty,.decision:has(button) p{display:none}
+button.sets{border:0;background:none;padding:0;border-radius:4px;cursor:zoom-in}
+.sets:hover{filter:brightness(1.1)}
+.meld-view{padding:20px;color:#ffecc2;background:#0a3831;border:1px solid #dfbf87;border-radius:16px;box-shadow:0 8px 36px #0007}
+.meld-view::backdrop{background:#001915aa}
+.meld-view div{display:flex;margin:14px auto}
+.meld-view img{width:min(16vw,80px);object-fit:contain}

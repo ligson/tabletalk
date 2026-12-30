@@ -15,12 +15,16 @@ fn paint_go(s: State, mut c: ui.canvas.Ctx) {
         c.line(ui.canvas.Pt.new(14.0, p), ui.canvas.Pt.new(518.0, p), grid)
         c.line(ui.canvas.Pt.new(p, 14.0), ui.canvas.Pt.new(p, 518.0), grid)
     }
+    let dot = ui.canvas.StrokeStyle { width: 4.0, ink: ui.Color.srgb(70u8, 48u8, 28u8, 1.0), caps: ui.CAP_ROUND }
+    let mark = ui.canvas.StrokeStyle { width: 4.0, ink: ui.Color.srgb(232u8, 70u8, 38u8, 1.0), caps: ui.CAP_ROUND }
     for cell in 0..361u64 {
-        if s.go_board[cell] != 0u8 {
+        if s.go.board[cell] != 0u8 || (cell%19%6 == 3 && cell/19%6 == 3) {
             let row = cell / 19u64
             let col = cell % 19u64
             let p = ui.canvas.Pt.new(14.0 + col.to_f32() * 28.0, 14.0 + row.to_f32() * 28.0)
-            c.ring(p, 1.0, 0.0, 6.28318, 1.0, if s.go_board[cell] == 1u8 { black } else { white })
+            if s.go.board[cell] == 0 { c.ring(p,1.0,0.0,6.28318,1.0,dot); continue }
+            c.ring(p, 1.0, 0.0, 6.28318, 1.0, if s.go.board[cell] == 1u8 { black } else { white })
+            if cell == s.go.last { c.ring(p,1.0,0.0,6.28318,1.0,mark) }
         }
     }
 }
@@ -33,12 +37,12 @@ fn draw_go(s: State, mut v: ui.View<Msg>) {
     let axis = v.style(ui.Style { font: ui.Font.aligned(12.0, ui.FACE_MEDIUM, .Center), color: .Some(ui.Color.srgb(94u8, 75u8, 54u8, 1.0)) })
     let board_style = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xd1a064u32, 1.0)), radius: 10.0, pad: ui.Insets.all(12.0) })
     let point_style = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.from_rgb(0xe0b77du32, 0.35)), radius: 20.0 })
-    let turn = if s.go_turn == 1u8 { "轮到黑棋" } else { "轮到白棋" }
+    let turn = if s.go.passes == 2 { if go_area(s.go.board,1) > go_area(s.go.board,2)+7 { "黑方胜" } else { "白方胜" } } else if s.invalid_go { "此处禁入" } else if !s.dual && s.go.turn == 2 { "电脑思考中" } else if s.go.turn == 1u8 { "轮到黑棋" } else { "轮到白棋" }
     v.col("go_root", ui.Box { h: .Fill, gap: 12.0, style: bg }) { mut v =>
         v.row("go_header", ui.Box { align: .Center }) { mut v =>
             v.col("go_brand", ui.Box { gap: 2.0 }) { mut v =>
                 v.text("go_title", "围棋", title)
-                v.text("go_sub", "19×19 · 离线棋盘设计", sub)
+                v.text("go_sub", "19×19 · 白贴 7.5 目", sub)
             }
             v.space()
             v.text("go_turn", turn, sub)
@@ -73,7 +77,12 @@ fn draw_go(s: State, mut v: ui.View<Msg>) {
             }
             v.col("go_side", ui.Box { w: .Fixed { pt: 175.0 }, gap: 12.0 }) { mut v =>
                 v.text("go_status", turn, title)
-                v.text("go_hint", "黑白轮流落子。\n提子、打劫和数目将在围棋规则版本加入。", sub)
+                if s.go.passes == 2 {
+                    v.text("area","黑 ${go_area(s.go.board,1)} · 白 ${go_area(s.go.board,2)+7}.5",sub)
+                } else {
+                    v.text("go_hint", if s.go.passes == 1 { "对方已停一手" } else { "双方连续停一手后数子" }, sub)
+                    v.button("pass","停一手",.GoCell(GO_PASS))
+                }
                 v.button("go_reset", "重新开始", .Reset)
                 v.button("go_back", "返回菜单", .Back)
             }

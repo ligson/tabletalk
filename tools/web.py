@@ -57,7 +57,16 @@ actions = {
     name: encode((ROOT / "assets" / "mahjong" / f"action-{name}.wav").read_bytes())
     for name in ("peng", "minggang", "angang", "bugang", "hu", "pass")
 }
+def felt():
+    from PIL import Image
+    from io import BytesIO
+    data = BytesIO()
+    with Image.open(ROOT / "assets/mahjong/velvet.jpg") as texture:
+        texture.convert("L").resize((768,768)).save(data,"JPEG",quality=87)
+    return "data:image/jpeg;base64," + encode(data.getvalue())
+
 media = {
+    "felt": felt(),
     "wasm": encode((OUT / "rules.wasm").read_bytes()),
     "icon": encode((ROOT / "assets" / "brand" / "tabletalk-icon.svg").read_bytes()),
     "xq": atlas("xiangqi", [(1, 1000, 1104), (14, 104, 104)]),
@@ -66,6 +75,7 @@ media = {
     "actions": actions,
 }
 page = (WEB / "index.html").read_text().replace("/*MEDIA*/", json.dumps(media))
+page = page.replace("/*TABLE*/", (WEB / "table.css").read_text())
 page = page.replace("/*ICON*/", media["icon"])
-page = page.replace("/*APP*/", (WEB / "app.js").read_text())
+page = page.replace("/*APP*/", (WEB / "app.js").read_text() + "\n" + (WEB / "table.js").read_text())
 (OUT / "index.html").write_text(page, encoding="utf-8")

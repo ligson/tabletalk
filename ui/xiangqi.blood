@@ -26,7 +26,7 @@ fn draw_xiangqi(s: State, mut v: ui.View<Msg>) {
         radius: 8.0
     })
     let turn = if g.winner == 1 { "红方胜" } else if g.winner == 2 { "黑方胜" }
-        else if g.turn == 1 { "红方走棋" } else { "黑方走棋" }
+        else if g.turn == 1 { "红方走棋" } else if s.dual { "黑方走棋" } else { "电脑思考中" }
     v.row("xq", ui.Box { h: .Fill, align: .Center, gap: 36.0, style: root }) { mut v =>
         v.stack("surface", ui.Box { w: .Fixed(500.0), h: .Fixed(552.0) }) { mut v =>
             if s.xq_art[0].is_none() {
@@ -58,7 +58,7 @@ fn draw_xiangqi(s: State, mut v: ui.View<Msg>) {
             }
         }
         v.col("side", ui.Box { w: .Fixed(246.0), h: .Fixed(552.0), gap: 14.0 }) { mut v =>
-            v.text("brand","手谈    /    同屏双人",gold)
+            v.text("brand",if s.dual { "手谈    /    同屏双人" } else { "手谈    /    人机对弈" },gold)
             v.text("title","中国象棋",title)
             v.space()
             v.col("panel",ui.Box { style: panel, gap: 12.0 }) { mut v =>

@@ -1,0 +1,115 @@
+namespace tabletalk
+
+fn xq_value(p: u8, i: u64) -> i64 {
+    let rank = if p > 10 { i/9 } else { 9-i/9 }
+    let center = 4-xq_dist(i%9,4).to_i64()
+    let k = p%10
+    if k == 1 { return 30000 }
+    if k == 2 || k == 3 { return 200 + center*2 }
+    if k == 4 { return 405 + center*8 + (if rank > 0 && rank < 9 { 16 } else { 0 }) }
+    if k == 5 { return 900 + center*4 + (if rank > 0 { 12 } else { 0 }) }
+    if k == 6 { return 450 + center*4 }
+    if k == 7 {
+        if rank >= 5 { return 170 + center*12 + (if rank == 9 { -45 } else { 0 }) }
+        return 75 + rank.to_i64()*8 + center*2
+    }
+    0
+}
+
+@derive(Copy)
+struct XqSearch {
+    best: u64 = 8100
+    nodes: u64 = 0
+    limit: u64 = 0
+    depth: i64 = 0
+    extension: i64 = 0
+}
+
+fn xq_eval(b: [u8;90], side: u8) -> i64 {
+    let sum = 0i64
+    for i in 0..90u64 {
+        if b[i] == 0 { continue }
+        let v = xq_value(b[i],i)
+        if xq_side(b[i]) == side { sum += v } else { sum -= v }
+    }
+    sum
+}
+
+// Negamax. At the horizon resolve exchanges and search all check evasions.
+fn xq_search(b: [u8;90], side: u8, depth: i64, low: i64, high: i64, mut ctx: XqSearch) -> i64 {
+    ctx.nodes += 1
+    let check = xq_in_check(b,side)
+    let quiet = depth <= 0 && !check
+    let alpha = low
+    if depth <= 0 {
+        let stand = xq_eval(b,side)
+        if depth <= -ctx.extension {
+            if !xq_can_move(XqGame { board:b, turn:side }) { return -50000-depth }
+            return stand
+        }
+        if quiet {
+            if stand >= high {
+                if !xq_can_move(XqGame { board:b, turn:side }) { return -50000-depth }
+                return stand
+            }
+            if stand > alpha { alpha = stand }
+        }
+    }
+    let moves = [0u64;256]
+    let order = [0i64;256]
+    let n = 0u64
+    for i in 0..90u64 {
+        if xq_side(b[i]) != side { continue }
+        let value = xq_value(b[i],i)
+        for j in 0..90u64 {
+            if quiet && b[j] == 0 { continue }
+            if xq_side(b[j]) == side || !xq_attacks(b,i,j) { continue }
+            let priority = if b[j] == 0 { xq_value(b[i],j)-value } else { 40000+16*xq_value(b[j],j)-value }
+            let k = n
+            while k > 0 && order[k-1] < priority {
+                moves[k] = moves[k-1]
+                order[k] = order[k-1]
+                k -= 1
+            }
+            moves[k] = i*90+j
+            order[k] = priority
+            n += 1
+        }
+    }
+    let legal = false
+    for k in 0..n {
+        let i = moves[k]/90
+        let j = moves[k]%90
+        let t = b
+        t[j] = t[i]
+        t[i] = 0
+        if xq_in_check(t,side) { continue }
+        legal = true
+        let score = -xq_search(t,3-side,depth-1,-high,-alpha,mut ctx)
+        if ctx.nodes >= ctx.limit { return alpha }
+        if score > alpha {
+            alpha = score
+            if depth == ctx.depth { ctx.best = moves[k] }
+            if alpha >= high { return alpha }
+        }
+    }
+    if !legal && (!quiet || !xq_can_move(XqGame { board:b, turn:side })) { return -50000-depth }
+    alpha
+}
+
+fn xq_ai(b: [u8;90], side: u8, level: Difficulty) -> u64 {
+    let max_depth = if level == .Easy { 2i64 } else if level == .Normal { 4i64 } else { 6i64 }
+    let ctx = XqSearch {
+        limit: if level == .Hard { 420000 } else { 50000 },
+        extension: if level == .Easy { 0 } else if level == .Normal { 2 } else { 4 }
+    }
+    let move_id = 8100u64
+    for depth in 1i64..max_depth+1 {
+        ctx.depth = depth
+        let score = xq_search(b,side,depth,-60000,60000,mut ctx)
+        if ctx.nodes >= ctx.limit { break }
+        move_id = ctx.best
+        if score > 45000 { break }
+    }
+    move_id
+}

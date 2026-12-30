@@ -1,0 +1,183 @@
+namespace tabletalk
+
+// Cache group information once per position, not once per candidate.
+@derive(Copy)
+struct GoMap {
+    enclosed: [bool;361] = [false;361]
+    root: [u64;361] = [0u64;361]
+    size: [u64;361] = [0u64;361]
+    libs: [u64;361] = [0u64;361]
+}
+
+fn go_map(b: [u8;361]) -> GoMap {
+    let m = GoMap {}
+    for i in 0..361u64 {
+        if m.size[i] != 0 { continue }
+        let group = go_group(b,i)
+        for k in 0..group.count {
+            let j = group.points[k]
+            if b[i] == 0 && group.count <= 10 && group.black != group.white {
+                m.enclosed[j] = true
+            }
+            m.root[j] = i
+            m.size[j] = group.count
+            m.libs[j] = group.libs
+        }
+    }
+    m
+}
+
+fn go_rank(g: GoGame, m: GoMap, i: u64) -> i64 {
+    let allies = 0i64
+    let enemies = 0i64
+    let rescue = 0i64
+    let take = 0i64
+    let pressure = 0i64
+    let space = 0i64
+    let roots = [0u64;4]
+    for d in 0..4u64 {
+        let j = go_neighbor(i,d)
+        if j == GO_PASS { continue }
+        if g.board[j] == 0 { space += 1; continue }
+        let repeat = false
+        for k in 0..d { if roots[k] == m.root[j]+1 { repeat = true } }
+        if repeat { continue }
+        roots[d] = m.root[j]+1
+        let size = m.size[j].to_i64()
+        if g.board[j] == g.turn {
+            allies += 1
+            if m.libs[j] == 1 { rescue += size }
+            if m.libs[j] == 2 { pressure += 50 }
+        } else {
+            enemies += 1
+            if m.libs[j] == 1 { take += size }
+            if m.libs[j] == 2 { pressure += 95 + size*6 }
+        }
+    }
+    if m.enclosed[i] && take == 0 && rescue == 0 { return -1 }
+    if enemies == 0 && space == 0 && allies == 1 { return -1 }
+    if take == 0 && space < 2 {
+        let trial = g
+        if !go_play(mut trial,i) || go_group(trial.board,i).libs < 2 { return -1 }
+    }
+    let x = if i%19 <= 9 { i%19 } else { 18-i%19 }
+    let y = if i/19 <= 9 { i/19 } else { 18-i/19 }
+    let edge = if x < y { x } else { y }
+    let score = take*900 + rescue*810 + pressure + space*4
+    if allies > 1 { score += 66 }
+    if enemies > 1 { score += 58 }
+    if allies > 0 && enemies > 0 { score += 40 }
+    if edge < 2 { score -= 14 } else if edge <= 3 { score += 22 }
+    let near = 0i64
+    let support = 0i64
+    for dy in -2i64..3i64 {
+        for dx in -2i64..3i64 {
+            let col = (i%19).to_i64()+dx
+            let row = (i/19).to_i64()+dy
+            if col < 0 || row < 0 || col >= 19 || row >= 19 { continue }
+            let p = g.board[(row*19+col).to_u64()]
+            if p != 0 { near += 1 }
+            if p == g.turn { support += 1 }
+        }
+    }
+    if near == 0 {
+        if x == 3 && y == 3 { score += 145 }
+        else if x == 3 && y == 9 || y == 3 && x == 9 { score += 45 }
+    } else if support == near && rescue == 0 && allies < 2 { score -= 46 }
+    else if support > 0 && support < near { score += 25 }
+    score
+}
+
+@derive(Copy)
+struct GoChoices {
+    moves: [u64;12] = [361u64;12]
+    scores: [i64;12] = [0i64;12]
+}
+
+fn go_choices(g: GoGame) -> GoChoices {
+    let m = go_map(g.board)
+    let c = GoChoices {}
+    for i in 0..361u64 {
+        if g.board[i] != 0 || g.ko == i { continue }
+        let score = go_rank(g,m,i)
+        if score <= c.scores[11] { continue }
+        let j = 11u64
+        while j > 0 && score > c.scores[j-1] {
+            c.scores[j] = c.scores[j-1]
+            c.moves[j] = c.moves[j-1]
+            j -= 1
+        }
+        c.scores[j] = score
+        c.moves[j] = i
+    }
+    c
+}
+
+// Read forcing ladder sequences. Stop when the chased string reaches
+// three liberties or the defender has a possible countercapture.
+fn go_ladder(g: GoGame, target: u64, depth: u64) -> bool {
+    if g.board[target] == 0 { return true }
+    if depth == 0 || g.ko != GO_PASS { return false }
+    let defending = g.board[target] == g.turn
+    let chain = go_group(g.board,target)
+    if chain.libs > 2 || (defending && chain.libs > 1) { return false }
+    let liberties = [false;361]
+    for k in 0..chain.count {
+        for d in 0..4u64 {
+            let j = go_neighbor(chain.points[k],d)
+            if j == GO_PASS { continue }
+            if g.board[j] == 0 { liberties[j] = true }
+            else if defending && g.board[j] != g.turn && go_group(g.board,j).libs == 1 { return false }
+        }
+    }
+    for j in 0..361u64 {
+        if !liberties[j] { continue }
+        let child = g
+        if !go_play(mut child,j) { continue }
+        if go_ladder(child,target,depth-1) != defending { return !defending }
+    }
+    defending
+}
+
+fn go_ai(g: GoGame, level: Difficulty) -> u64 {
+    let c = go_choices(g)
+    if level == .Easy { return c.moves[0] }
+    let best = GO_PASS
+    let high = -1000000i64
+    let width = if level == .Hard { 12u64 } else { 5u64 }
+    for j in 0..width {
+        if c.moves[j] == GO_PASS { break }
+        let child = g
+        if !go_play(mut child,c.moves[j]) { continue }
+        let replies = go_choices(child)
+        let threat = replies.scores[0]
+        if level == .Hard {
+            threat = 0
+            for k in 0..5u64 {
+                if replies.moves[k] == GO_PASS { break }
+                let next = child
+                if !go_play(mut next,replies.moves[k]) { continue }
+                let counter = go_choices(next)
+                let loss = replies.scores[k] - counter.scores[0]*3/4
+                if loss > threat { threat = loss }
+            }
+        }
+        let score = c.scores[j]-threat*9/10
+        if level == .Hard {
+            let pos = c.moves[j]
+            let own = go_group(child.board,pos)
+            if own.libs == 2 && go_ladder(child,pos,8) { score -= 400*own.count.to_i64() }
+            for d in 0..4u64 {
+                let adj = go_neighbor(pos,d)
+                if adj == GO_PASS || child.board[adj] != child.turn { continue }
+                let enemy = go_group(child.board,adj)
+                if enemy.libs == 1 && go_ladder(child,adj,8) {
+                    score += 280*enemy.count.to_i64()
+                    break
+                }
+            }
+        }
+        if score > high { high = score; best = c.moves[j] }
+    }
+    best
+}

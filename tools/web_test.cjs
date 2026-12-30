@@ -50,3 +50,54 @@ for (let seed=1;seed<=15;seed++){
   }
 }
 console.log('WASM rules, media, and 15 Mahjong rounds passed');
+
+// Compare the chronological river against the four hands after every claim.
+let longest=0, supplements=0;
+for(let seed=1;seed<=60;seed++){
+  const actions=[];
+  let head=53,tail=136;
+  for(;;){
+    const [phase,o]=step(3,seed,actions);
+    assert.ok(o[75]>=head && o[76]<=tail && o[76]>=o[75]);
+    supplements+=tail-o[76];
+    [head,tail]=o.slice(75,77);
+    assert.equal(tail-head,o[2]);
+    const discards=[];
+    for(let base=80;base<800;base+=180)
+      discards.push(...o.slice(base+1,base+1+o[base]));
+    const river=o.slice(800,800+o[77]);
+    assert.deepEqual([...river].sort(),discards.sort());
+    if(phase===2||phase===3) assert.equal(river.at(-1),o[1]);
+    longest=Math.max(longest,river.length);
+    if(phase>=4) break;
+    assert.ok(actions.length<500);
+    const kong=o.slice(6,40).findIndex(Boolean);
+    actions.push(phase===2?71:kong>=0?34+kong:phase===3?69:o.slice(40,74).findIndex(Boolean));
+  }
+}
+assert.ok(supplements>0);
+assert.ok(longest>72);
+
+// Use the same packets as the UI, including 16-bit Go points above 255.
+for(let level=0;level<3;level++){
+  const history=[64,67];
+  const red=step(2,0,history)[1];
+  const [src,dst]=step(4,level,red.slice(0,90))[1];
+  assert.ok(red[src]>10 && step(2,0,[...history,src])[1][90+dst]);
+  assert.equal(step(2,0,[...history,src,dst])[1][180],1);
+
+  const g=new Uint8Array(367);
+  g.set([1,105,1,0,104,1],361);
+  const [code,human]=step(5,3,g);
+  assert.equal(code,1);
+  assert.equal(human[360],1);
+  const [answer,ai]=step(5,level,human.slice(0,367));
+  assert.equal(answer,1);
+  assert.equal(ai[361],1);
+  assert.equal(ai[ai[365]+256*ai[366]],2);
+  const pass=ai.slice(0,367);
+  pass.set([105,1],365);
+  const next=step(5,3,pass)[1];
+  assert.equal(step(5,3,next.slice(0,367))[0],3);
+}
+console.log('Go and Xiangqi AI passed at all three levels');
