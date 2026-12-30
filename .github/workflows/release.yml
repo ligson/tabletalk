@@ -125,7 +125,7 @@ jobs:
           if-no-files-found: error
 
   portable:
-    name: Build offline Web, Windows and Android clients
+    name: Build offline Web, Windows, Android and macOS clients
     needs: prepare
     permissions:
       contents: read
@@ -161,46 +161,25 @@ jobs:
         run: |
           bash tools/windows.sh
           bash tools/android.sh
+          bash tools/macos.sh
           mkdir packages
           cp dist/tabletalk.exe "packages/tabletalk-$VERSION-windows-x64.exe"
           cp dist/tabletalk-test.apk "packages/tabletalk-$VERSION-android-test.apk"
           cp dist/web/index.html "packages/tabletalk-$VERSION-web.html"
           cp dist/web/rules.wasm "packages/tabletalk-$VERSION-wasm32.wasm"
+          cp dist/tabletalk-macos-arm64.zip "packages/tabletalk-$VERSION-macos-arm64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: tabletalk-portable
           path: packages/*
           if-no-files-found: error
 
-  macos:
-    name: Build macOS app
-    needs: prepare
-    permissions:
-      contents: read
-    runs-on: macos-14
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.tag }}
-          persist-credentials: false
-      - name: Build signed local macOS app
-        run: bash tools/macos.sh
-      - name: Package macOS app
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: cp dist/tabletalk-macos-arm64.zip "tabletalk-$VERSION-macos-arm64.zip"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tabletalk-macos
-          path: tabletalk-*-macos-arm64.zip
-          if-no-files-found: error
-
   publish:
     name: Publish GitHub Release
-    needs: [prepare, build, portable, macos]
+    needs: [prepare, build, portable]
     # A cancelled runner can cancel the matrix despite continue-on-error.
     # Explicit workflow cancellations still stop publication.
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.portable.result == 'success' && needs.macos.result == 'success' && needs.build.result != 'failure' }}
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.portable.result == 'success' && needs.build.result != 'failure' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Download release notes

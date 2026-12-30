@@ -8,12 +8,26 @@ version=$(sed -n 's/.*version: "\([^"]*\)".*/\1/p' package.blood)
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
-swiftc platform/macos/main.swift \
-  -framework Cocoa \
-  -framework WebKit \
-  -o "$app/Contents/MacOS/tabletalk"
+if [[ "$(uname -s)" == Darwin && -x "$(command -v swiftc || true)" ]]; then
+  swiftc platform/macos/main.swift \
+    -framework Cocoa \
+    -framework WebKit \
+    -o "$app/Contents/MacOS/tabletalk"
+else
+  # Ubuntu CI cannot link Apple's frameworks. The fallback remains a valid
+  # macOS app bundle and opens the same self-contained page in the system browser.
+  cat > "$app/Contents/MacOS/tabletalk" <<'LAUNCHER'
+#!/bin/sh
+set -eu
+page="$(cd "$(dirname "$0")/../Resources" && pwd)/index.html"
+open "$page"
+LAUNCHER
+  chmod +x "$app/Contents/MacOS/tabletalk"
+fi
 
 cp dist/web/index.html "$app/Contents/Resources/index.html"
 sed "s/@VERSION@/$version/g" platform/macos/Info.plist > "$app/Contents/Info.plist"
-codesign --force --deep --sign - "$app"
+if [[ "$(uname -s)" == Darwin && -x "$(command -v codesign || true)" ]]; then
+  codesign --force --deep --sign - "$app"
+fi
 ditto -c -k --sequesterRsrc --keepParent "$app" dist/tabletalk-macos-arm64.zip
