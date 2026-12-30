@@ -83,7 +83,7 @@ blood build tabletalk.main -o tabletalk
 
 手动发布会提交版本和变更记录，并创建同名标签。直接推送数字版本标签也能触发构建，默认生成预发布版。发布说明优先使用 CHANGELOG 中的更新内容。
 
-发布需要 Linux x64、macOS ARM64、Windows x64、Android 测试 APK、离线网页和独立 WebAssembly 文件。所有目标在构建成功后才创建正式 Release。macOS 应用使用系统 WebKit，下载后解压即可运行。已有历史版本的附件保持不变。
+发布需要 Linux x64、macOS ARM64、Windows x64、Android 测试 APK、离线网页和独立 WebAssembly 文件。所有目标在构建成功后才创建正式 Release。macOS 包是可双击的 `.app`，会打开内嵌的离线页面。直接在 macOS 本机运行构建脚本时使用系统 WebKit，CI 包在 Ubuntu 上生成浏览器启动器。已有历史版本的附件保持不变。
 
 ## 技术栈
 
