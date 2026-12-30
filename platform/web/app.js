@@ -59,6 +59,7 @@ function clear(){
   worker?.terminate();
   worker=null;
   sound(68);
+  app.classList.remove('mahjong');
   app.replaceChildren();
 }
 function header(title,restart){
@@ -88,31 +89,42 @@ function menu(){
     el('span',b,'',name);
     el('small',b,'',hint);
   }
-  card('五子棋','人机 · 三档难度','●○',()=>{
-    header('五子棋');
-    el('p',app,'','执黑先行 · 选择人机难度');
+  function choose(name,first,start,dual){
+    header(name);
+    el('p',app,'','你执'+first+'先行 · 选择人机难度');
     const nav=el('nav',app);
-    levels.forEach((l,i)=>button(nav,l,()=>stones(15,i)));
-  });
-  card('围棋','同屏 · 19 路摆棋','囲',()=>stones(19));
-  card('中国象棋','同屏 · 双人',media.xq[1],xiangqi);
+    levels.forEach((l,i)=>button(nav,l,()=>start(i)));
+    if(dual) button(nav,'同屏双人',()=>start(3));
+  }
+  card('五子棋','人机 · 三档难度','●○',()=>choose('五子棋','黑',i=>stones(15,i)));
+  card('围棋','19 路 · 人机 / 双人','囲',()=>choose('围棋','黑',i=>stones(19,i),true));
+  card('中国象棋','人机 / 双人',media.xq[1],()=>choose('中国象棋','红',xiangqi,true));
   card('麻将','十三张 · 不可吃',media.mj[27],mahjong);
-  el('small',app,'','象棋图像改编自 Francesc Fort《Escacs Xinesos》 · CC BY-SA 4.0');
-  el('small',app,'',' · 牌桌纹理 Poly Haven');
 }
 function result(name,code){
   const s=scores[name];
   s[code-1]++;
   return ['你赢了','你输了','和局'][code-1]+' · 本次 '+s[0]+' 胜 '+s[1]+' 负 '+s[2]+' 和';
 }
+function opponent(game,level,info,receive){
+  const url=URL.createObjectURL(new Blob([engine.toString(),
+    ' ;let solve; onmessage=({data})=>{solve??=engine(data.wasm);postMessage(solve(data.game,data.level,data.b))}'],{type:'text/javascript'}));
+  const task=worker=new Worker(url);
+  URL.revokeObjectURL(url);
+  task.onerror=()=>{if(worker===task) info.textContent='计算失败，请重新开局'};
+  task.onmessage=({data})=>{
+    if(worker===task) timer=setTimeout(()=>{if(worker===task) receive(...data)},260);
+  };
+  return b=>task.postMessage({wasm,b,level,game});
+}
 function stones(n,level){
   const go=n===19;
-  header(go?'围棋':'五子棋 · '+levels[level],()=>stones(n,level));
+  header((go?'围棋':'五子棋')+' · '+(levels[level]||'双人'),()=>stones(n,level));
   const b=new Uint8Array(n*n), cells=[];
   const board=el('div',app,'board');
   board.style.setProperty('--n',n+2);
-  const info=el('p',app,'',go?'黑方落子 · 自由摆棋，暂不提子':'你执黑先行');
-  let busy=false,turn=1,last;
+  const info=el('p',app,'',level===3?'黑方落子':'你执黑先行');
+  let busy=false,last,ask;
   for(let r=-1;r<=n;r++) for(let c=-1;c<=n;c++){
     if(r<0||c<0||r===n||c===n){
       el('span',board,'axis',c>=0&&c<n?String.fromCharCode(65+c):r>=0&&r<n?r+1:'');
@@ -120,6 +132,7 @@ function stones(n,level){
     }
     const i=r*n+c;
     const cell=cells[i]=button(board,'',()=>play(i),'point');
+    if(go && r%6===3 && c%6===3) cell.classList.add('star');
     cell.setAttribute('aria-label',String.fromCharCode(65+c)+(r+1));
     const line='linear-gradient(#623f23,#623f23)';
     const axis=k=>k===0?'100%':k===n-1?'0%':'50%';
@@ -140,50 +153,87 @@ function stones(n,level){
   }
   function play(i){
     if(busy||b[i]) return;
-    place(i,turn);
-    if(go){
-      turn=3-turn;
-      info.textContent=turn===1?'黑方落子':'白方落子';
-      return;
-    }
+    if(go) return goMove(i);
+    place(i,1);
     busy=true;
     info.textContent='白方思考中…';
-    worker.postMessage({wasm,b,level});
+    ask(b);
   }
-  if(!go){
-    const url=URL.createObjectURL(new Blob([engine.toString(),
-      ' ;let solve; onmessage=({data})=>{solve??=engine(data.wasm);postMessage(solve(1,data.level,data.b))}'],{type:'text/javascript'}));
-    worker=new Worker(url);
-    URL.revokeObjectURL(url);
-    worker.onerror=()=>{info.textContent='计算失败，请重新开局'};
-    worker.onmessage=({data:[code,out]})=>{
+  const state=new Uint8Array(367);
+  state.set([1,105,1],361);
+  function goMove(i){
+    if(busy) return;
+    state[365]=i%256;
+    state[366]=i>>8;
+    goUpdate(...step(5,3,state));
+  }
+  function goUpdate(code,out){
+    if(code===2){info.textContent='此处禁入或不能立即回提，请换一个位置';return}
+    state.set(out.subarray(0,367));
+    const read=i=>out[i]+256*out[i+1];
+    const move=read(365);
+    last?.classList.remove('mark');
+    for(let j=0;j<361;j++){
+      if(b[j]===out[j]) continue;
+      if(out[j]) place(j,out[j]);
+      else { b[j]=0;cells[j].replaceChildren() }
+    }
+    const turn=out[361];
+    busy=code===3 || (turn===2 && level!==3);
+    pass.disabled=busy;
+    if(code===3){
+      const black=read(367),white=read(369)+7.5;
+      info.textContent='终局 · 黑 '+black+'　白 '+white+'（含贴目） · '+(black>white?'黑':'白')+'胜';
+      return;
+    }
+    info.textContent=(move===361?(turn===1?'白':'黑')+'方停一手 · ':'')+
+      (busy?'白方思考中…':turn===1?'黑方落子':'白方落子');
+    if(busy) ask(state);
+  }
+  let pass;
+  if(go){
+    const bar=el('nav',app);
+    pass=button(bar,'停一手',()=>goMove(361));
+    el('small',bar,'','双方连续停一手后数子 · 白贴 7.5 目');
+    if(level!==3) ask=opponent(5,level,info,goUpdate);
+  }else{
+    ask=opponent(1,level,info,(code,out)=>{
       if(code!==4) return finish(code);
       place(out[0],2);
       const [after]=step(1,3,b);
       if(after!==4) return finish(after);
       busy=false;
       info.textContent='轮到你落子';
-    };
+    });
   }
 }
-function xiangqi(){
-  header('中国象棋',xiangqi);
+function xiangqi(level=3){
+  header('中国象棋 · '+(levels[level]||'双人'),()=>xiangqi(level));
   const history=[];
   const board=el('div',app,'board xq');
   board.style.backgroundImage='url('+media.xq[0]+')';
   const grid=el('div',board,'grid');
   const info=el('p',app);
+  const ask=level===3?null:opponent(4,level,info,(_,move)=>{
+    history.push(move[0],move[1]);
+    paint();
+  });
   function paint(){
     const [fx,o]=step(2,0,history);
     sound(fx);
     grid.replaceChildren();
     info.textContent=(o[183]||o[180])===1?'红方':'黑方';
     info.textContent+=o[183]?'胜':o[184]?'应将':'走棋';
+    const thinking=ask && o[180]===2 && !o[183];
+    if(thinking){
+      info.textContent=o[184]?'将军 · 黑方应将中…':'黑方思考中…';
+      ask(o.slice(0,90));
+    }
     for(let i=0;i<90;i++){
       const p=o[i];
       const mark=i===o[181]?'chosen':o[90+i]?p?'target':'legal':i===o[182]?'recent':'';
       const cell=button(grid,'',()=>{
-        if(o[183]||(!o[90+i]&&(!p||(p>10?2:1)!==o[180]))) return;
+        if(thinking||o[183]||(!o[90+i]&&(!p||(p>10?2:1)!==o[180]))) return;
         history.push(i);
         paint();
       },'point '+mark);
@@ -197,10 +247,12 @@ const tile=i=>i<27?(i%9+1)+'万饼条'[Math.floor(i/9)]:'东南西北中发白'[
 function mahjong(){
   header('麻将',mahjong);
   const seed=crypto.getRandomValues(new Uint32Array(1))[0],history=[];
-  let spokenEvent='';
-  const table=el('div',app,'table');
-  table.style.backgroundImage='url('+media.mj[34]+')';
-  const hand=el('div',app,'tiles hand'),nav=el('nav',app,'mahjong-actions'),info=el('p',app);
+  app.classList.add('mahjong');
+  let previous;
+  const table=el('div',el('div',app,'stage'),'table');
+  table.style.setProperty('--felt','url('+media.felt+')');
+  const footer=el('div',app,'decision'),info=el('p',footer),nav=el('nav',footer,'mahjong-actions');
+  const hand=el('div',app,'hand');
   function act(v){
     history.push(v);
     paint();
@@ -209,39 +261,14 @@ function mahjong(){
     const [phase,o]=step(3,seed,history);
     const [seat,last,left,winner]=o;
     const eventNames={1:'peng',2:'minggang',3:'angang',4:'hu',5:'pass',6:'bugang'};
-    const event=eventNames[o[185]];
-    const eventKey=history.length+':'+o[185]+':'+o[186];
-    if(event && eventKey!==spokenEvent){ spokenEvent=eventKey; voice(event); }
+    const event=eventNames[o[78]];
+    if(event) voice(event);
     for(const n of [table,hand,nav]) n.replaceChildren();
     const names=['我','南家','西家','北家'];
-    for(let p=0;p<4;p++){
-      const base=80+p*180;
-      const zone=el('div',table,'seat s'+p);
-      const concealedCount=o[base+171], meldCount=o[base+172];
-      const title=el('div',zone,'seat-title',(p===seat?'◆ ':'')+names[p]+' · 手牌 '+(concealedCount+meldCount)+' 张');
-      title.title='暗牌 '+concealedCount+' 张 · 牌组 '+meldCount+' 张';
-      const line=el('div',zone,'hand-line');
-      if(p!==0){
-        const backs=el('div',line,'tiles hand-backs '+(p===1||p===3?'side-hand':''));
-        for(let i=0;i<Math.min(concealedCount,14);i++) image(backs,media.mj[35],'牌背');
-      }
-      const sets=el('div',line,'tiles sets');
-      for(let i=0;i<34;i++){
-        const count=o[base+137+i];
-        for(let j=0;j<Math.min(count,4);j++){
-          const hidden=count===5 || (count===6 && (j===0||j===3));
-          image(sets,media.mj[hidden?35:i]);
-        }
-      }
-    }
-    const publicRiver=el('div',table,'public-river');
-    for(let p=0;p<4;p++){
-      const base=80+p*180;
-      for(let i=0;i<o[base];i++) image(publicRiver,media.mj[o[base+1+i]],'公共弃牌');
-    }
-    const mid=el('div',table,'center');
-    el('strong',mid,'remaining','余 '+left+' 张');
-    el('small',mid,'center-caption','牌墙余量');
+    drawSeats(table,o,phase===4?winner:phase===3?0:seat,names);
+    drawWalls(table,o[75],o[76],previous,seat);
+    previous=[o[75],o[76]];
+    drawRiver(table,o,phase);
     function addTile(i){
       const b=button(hand,'',()=>act(i));
       b.disabled=phase!==1;
@@ -260,8 +287,8 @@ function mahjong(){
     if((phase===1||phase===3)&&o[5]) button(nav,'胡',()=>act(70),'action-btn action-hu');
     if(phase===3) button(nav,'过',()=>act(69),'action-btn action-pass');
     if(phase===2){
-      sound(last+seat%2*34);
-      timer=setTimeout(()=>act(71),950);
+      const announce=()=>{sound(last+seat%2*34);timer=setTimeout(()=>act(71),950)};
+      if(event) timer=setTimeout(announce,800); else announce();
     }
     info.textContent=phase===1?'点击手牌出牌':phase===2?names[seat]+'打出'+tile(last):
       phase===3?'请选择操作':phase===4?names[winner]+'胡牌 · '+result('麻将',winner?2:1):'流局 · '+result('麻将',3);
