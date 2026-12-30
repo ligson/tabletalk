@@ -32,13 +32,15 @@ small,p{color:#bfd4c9;line-height:1.65}
 .legal:after{background:#116854}
 .target:after,.chosen:after,.recent:after{content:"";position:absolute;inset:2%;border:3px solid #cb3924;border-radius:50%}
 .chosen:after{border-color:#008359}.recent:after{border-color:#fff4a4}
-.table{position:relative;width:min(100%,78vh,760px);aspect-ratio:1;background-size:cover;background-position:center;border-radius:16px;min-height:0;height:auto;margin:auto;font-size:clamp(12px,2vw,16px)}
+.table{position:relative;width:min(100%,78vh,760px);aspect-ratio:1;background-size:100% 100%;background-position:center;border-radius:16px;min-height:0;height:auto;margin:auto;font-size:clamp(12px,2vw,16px)}
 .seat,.center{position:absolute;transform:translate(-50%,-50%);width:36%}
 .seat-title{display:inline-block;padding:3px 9px;margin-bottom:3px;border:1px solid #f5d48b99;border-radius:999px;background:#123c35cc;color:#ffe5ae;font-size:.92em;font-weight:800;text-shadow:0 1px 2px #001b18}
 .hand-backs{min-height:24px;align-items:flex-end;gap:0;margin-bottom:2px;filter:drop-shadow(0 2px 2px #001b1870)}
 .hand-backs img{width:8%;max-width:20px;min-width:8px;border-radius:2px;margin-left:-2px}
-.s1 .seat-title,.s3 .seat-title{writing-mode:vertical-rl;text-orientation:mixed;white-space:nowrap;padding:8px 4px;margin:0 4px;vertical-align:middle}
-.s1 .hand-backs,.s3 .hand-backs{flex-direction:column;width:28px;min-height:190px;height:190px;align-items:center;justify-content:center;margin:0 auto}
+.hand-backs{flex-wrap:nowrap}
+.hand-backs img{flex:1 1 0;width:auto;max-width:20px;min-width:0}
+.s1 .seat-title,.s3 .seat-title{writing-mode:horizontal-tb;white-space:nowrap;padding:3px 7px;margin:0 auto 5px;vertical-align:middle;font-size:.78em}
+.s1 .hand-backs,.s3 .hand-backs{flex-direction:column;flex-wrap:nowrap;width:28px;min-height:390px;height:390px;align-items:center;justify-content:center;margin:0 auto}
 .s1 .hand-backs img,.s3 .hand-backs img{width:25px;height:34px;min-width:25px;max-width:25px;margin:-4px 0 0;border-radius:3px}
 .s1 .hand-backs img{transform:rotate(90deg)}
 .s3 .hand-backs img{transform:rotate(-90deg)}
