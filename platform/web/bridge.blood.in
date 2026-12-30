@@ -1,0 +1,71 @@
+namespace tabletalk
+
+pub fn main() -> u8 { 0u8 }
+
+// Each call projects an independent position. The host owns both buffers.
+@export("tt_step")
+pub fn step(game: u32, seed: u32, input: [u8], mut out: [u8]) -> u32 {
+    if out.len < 1200 { return 0 }
+    if game == 1 && input.len == 225 {
+        let b = [0u8; 225]
+        for i in 0..225u64 { b[i] = input[i] }
+        for i in 0..225u64 {
+            if b[i] != 0 && has_five(b,i,b[i]) { return b[i].to_u32() }
+        }
+        if full(b) { return 3 }
+        if seed < 3 {
+            let d = if seed == 0 { Difficulty.Easy } else if seed == 1 { Difficulty.Normal } else { Difficulty.Hard }
+            out[0] = ai_move(b,d).to_u8()
+        }
+        return 4
+    }
+    if game == 2 {
+        let g = XqGame { board: xq_initial() }
+        let effect = XqEffect.Silent
+        for v in input { effect = xq_click(mut g,v.to_u64()) }
+        for i in 0..90u64 {
+            out[i] = g.board[i]
+            out[90+i] = if xq_legal(g.board,g.selected,i) { 1u8 } else { 0u8 }
+        }
+        out[180] = g.turn
+        out[181] = g.selected.to_u8()
+        out[182] = g.last.to_u8()
+        out[183] = g.winner
+        out[184] = if g.checked { 1u8 } else { 0u8 }
+        return match effect { .Select => 69u32, .Move => 70u32, .Capture => 71u32, .Silent => 68u32 }
+    }
+    if game == 3 {
+        let m = Mahjong { seed: seed.to_u64() }
+        mj_deal(mut m)
+        for v in input {
+            if v < 34 { mj_act(mut m,.Drop(v.to_u64())) }
+            else if v < 68 { mj_act(mut m,.Kong(v.to_u64()-34)) }
+            else if v == 68 { mj_act(mut m,.Pong) }
+            else if v == 69 { mj_act(mut m,.Pass) }
+            else if v == 70 { mj_act(mut m,.Hu) }
+            else if v == 71 { mj_next(mut m) }
+        }
+        out[0] = m.seat.to_u8()
+        out[1] = m.last.to_u8()
+        out[2] = (m.tail-m.head).to_u8()
+        out[3] = m.winner.to_u8()
+        out[4] = if mj_pong(m,0) { 1u8 } else { 0u8 }
+        out[5] = if (m.phase == .React || m.drawn != MJ_NONE) && mj_hu(m.hands[0],if m.phase == .React { m.last } else { MJ_NONE }) { 1u8 } else { 0u8 }
+        for i in 0..34u64 {
+            out[6+i] = if mj_kong(m,i) { 1u8 } else { 0u8 }
+            out[40+i] = m.hands[0].tiles[i]
+        }
+        out[74] = m.drawn.to_u8()
+        for p in 0..4u64 {
+            let base = 80+p*180
+            let h = m.hands[p]
+            out[base] = h.count.to_u8()
+            for i in 0..h.count { out[base+1+i] = h.river[i] }
+            for i in 0..34u64 {
+                out[base+137+i] = if h.concealed[i] { if p == 0 || m.phase == .Win || m.phase == .Draw { 6u8 } else { 5u8 } } else { h.sets[i] }
+            }
+        }
+        return match m.phase { .Play => 1u32, .Announce => 2u32, .React => 3u32, .Win => 4u32, .Draw => 5u32 }
+    }
+    0
+}

@@ -1,12 +1,7 @@
 namespace tabletalk
 
-const SIZE: u64 = 15
-const CELLS: u64 = 225
-
 @derive(Copy, Eq)
 enum Screen { Menu, Difficulty, Gomoku, Go, Xiangqi, Mahjong }
-@derive(Copy, Eq)
-enum Difficulty { Easy, Normal, Hard }
 @derive(Copy, Eq)
 enum Result { Playing, Won, Lost, Draw }
 @derive(Copy)

@@ -10,9 +10,9 @@
   <img src="https://img.shields.io/badge/Blood-0.0.25-7c3aed?style=for-the-badge" alt="Blood">
   <img src="https://img.shields.io/badge/SQLite-local-0f80cc?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite">
   <img src="https://img.shields.io/badge/macOS-native-111111?style=for-the-badge&logo=apple&logoColor=white" alt="macOS">
-  <img src="https://img.shields.io/badge/Windows-target-0078d4?style=for-the-badge&logo=windows&logoColor=white" alt="Windows">
-  <img src="https://img.shields.io/badge/Android-target-3ddc84?style=for-the-badge&logo=android&logoColor=white" alt="Android">
-  <img src="https://img.shields.io/badge/Web-target-654ff0?style=for-the-badge&logo=webassembly&logoColor=white" alt="WebAssembly">
+  <img src="https://img.shields.io/badge/Windows-WebView2-0078d4?style=for-the-badge&logo=windows&logoColor=white" alt="Windows">
+  <img src="https://img.shields.io/badge/Android-test_APK-3ddc84?style=for-the-badge&logo=android&logoColor=white" alt="Android">
+  <img src="https://img.shields.io/badge/Web-WASM-654ff0?style=for-the-badge&logo=webassembly&logoColor=white" alt="WebAssembly">
 </p>
 
 <p>
@@ -83,7 +83,7 @@ blood build tabletalk.main -o tabletalk
 
 手动发布会提交版本和变更记录，并创建同名标签。直接推送数字版本标签也能触发构建，默认生成预发布版。发布说明优先使用 CHANGELOG 中的更新内容。
 
-Linux x64 必须通过测试并生成压缩包。macOS、Windows、WebAssembly 和 Android 会尝试构建。缺少任一目标时仅发布预发布版，实际可下载的平台以附件为准。非 macOS 版本暂未接入原生图片和声音。Web 和 Android 仍需网页宿主和 APK 封装。
+发布需要 Linux x64 压缩包、Windows x64 EXE、Android 测试 APK 和离线网页。macOS 取决于托管运行器的可用性。直接推送标签或缺少 macOS 包时标记为预发布。已有历史版本的附件保持不变。
 
 ## 技术栈
 
@@ -101,20 +101,22 @@ Linux x64 必须通过测试并生成压缩包。macOS、Windows、WebAssembly �
 | 层次 | 选择 | 作用 |
 | --- | --- | --- |
 | 游戏核心 | Blood | 规则、状态、动作验证、AI 入口和测试 |
-| 客户端界面 | Blood `ui` | 菜单、棋盘、牌桌和交互状态 |
+| 原生客户端 | Blood `ui` | macOS 和 Linux 桌面界面 |
+| 便携客户端 | Blood → WebAssembly、HTML、CSS、JavaScript | 离线对局、音效、触控棋盘和后台 AI |
+| 系统宿主 | Go + WebView2、Java + Android WebView | Windows x64 EXE 和 Android 测试 APK |
 | 桌面媒体 | Objective-C / AppKit FFI | macOS 图片加载和 WAV 音效播放 |
 | 本地数据 | SQLite | 离线统计、设置和未完成对局 |
 | 服务端数据库 | PostgreSQL / MySQL | 联机账户、房间、事件和统计的兼容目标 |
 | 联机传输 | HTTPS / WebSocket | 账号、房间接口和实时对局事件的规划方案 |
 | 资源工具 | Python / Pillow / NumPy / ffmpeg | 棋盘、棋子、牌面和音效的离线处理 |
 
-Blood 目前仍处于早期阶段。Windows、Android 和 Web 的正式发布需要分别完成宿主、打包和跨平台构建检查。上方平台徽章表示项目目标，不代表当前已有正式安装包。
+Windows 需要 Edge WebView2，Android 需要 8.0 及以上系统和近期版本的系统 WebView。网页可下载后用现代浏览器直接打开。三端使用同一份离线页面，详见[构建与验证](doc/运行说明.md)。Linux 暂缺原生图片和声音。
 
 ## 产品模式
 
 ### 离线模式
 
-不需要账号，不依赖网络。玩家选择游戏和难度后立即开始，当前设备保存胜负统计和必要的本地状态。
+不需要账号，不依赖网络。玩家选择游戏和难度后立即开始，便携版五子棋和麻将只统计本次运行的胜负，关闭后清空。
 
 ### 好友房间
 

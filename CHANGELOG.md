@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-30 01:06 UTC · 新增 Windows x64、Android 测试 APK 和离线网页构建。共用 Blood WebAssembly 规则、触控界面、棋牌素材和声音。
+- 2026-12-30 01:06 UTC · 增加三端打包、浏览器交互测试和规则回归验证，修复快速点选时声音中断走棋的问题。
+- 2026-12-30 01:08 UTC · GitHub Actions 改为自动安装 Android SDK，并在 Ubuntu 上统一生成 Windows EXE、Android 测试 APK、内嵌 WebAssembly 的离线 HTML 和独立 WASM 文件。
+
 - 2026-12-29 17:10 UTC · 修复实验构建取消后跳过发布的问题，发布前仍须校验 Linux 包。
 
 ## 0.5.17 - 2026-12-29 16:51 UTC

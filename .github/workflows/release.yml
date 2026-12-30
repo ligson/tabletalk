@@ -77,21 +77,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: macos-arm64
-            runner: macos-latest
-            experimental: true
           - target: linux-x64
             runner: ubuntu-24.04
             experimental: false
-          - target: windows-x64
-            runner: ubuntu-24.04
-            experimental: true
-          - target: wasm32-unknown
-            runner: ubuntu-24.04
-            experimental: true
-          - target: android-arm64
-            runner: ubuntu-24.04
-            experimental: true
     runs-on: ${{ matrix.runner }}
     continue-on-error: ${{ matrix.experimental }}
     steps:
@@ -110,41 +98,9 @@ jobs:
         shell: bash
         run: blood pkg fetch
 
-      - name: Install WebAssembly linker
-        if: matrix.target == 'wasm32-unknown' || matrix.target == 'windows-x64'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang lld llvm
-          # Ubuntu packages can install versioned LLVM binaries only. Blood
-          # accepts an explicit linker path, so resolve the installed binary.
-          wasm_ld="$(command -v wasm-ld || true)"
-          if [ -z "$wasm_ld" ]; then
-            wasm_ld="$(find /usr/bin /usr/lib/llvm-* -type f -name 'wasm-ld*' -perm -111 2>/dev/null | sort -V | tail -1)"
-          fi
-          if [ -n "$wasm_ld" ]; then
-            echo "BLOOD_WASM_LD=$wasm_ld" >> "$GITHUB_ENV"
-          fi
-
-      - name: Install Android NDK
-        if: matrix.target == 'android-arm64'
-        uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018"
-
-      - name: Configure Android NDK
-        if: matrix.target == 'android-arm64'
-        shell: bash
-        run: |
-          set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --sdk_root="${ANDROID_HOME}" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/27.2.12479018" >> "$GITHUB_ENV"
-
       - name: Check and test game rules
-        if: matrix.target == 'macos-arm64' || matrix.target == 'linux-x64' || matrix.target == 'windows-x64'
         shell: bash
         run: |
-          set -euo pipefail
           blood check --all-errors
           blood test --show-output
 
@@ -168,12 +124,60 @@ jobs:
           path: tabletalk-*.tar.gz
           if-no-files-found: error
 
+  portable:
+    name: Build offline Web, Windows and Android clients
+    needs: prepare
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          persist-credentials: false
+      - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.26
+        with:
+          version: ${{ env.BLOOD_VERSION }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: platform/windows/go.mod
+          cache-dependency-path: platform/windows/go.sum
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - name: Build and test Blood WebAssembly client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld python3-pil
+          /usr/bin/python3 tools/web.py
+          node tools/web_test.cjs
+      - name: Package offline clients
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          bash tools/windows.sh
+          bash tools/android.sh
+          mkdir packages
+          cp dist/tabletalk.exe "packages/tabletalk-$VERSION-windows-x64.exe"
+          cp dist/tabletalk-test.apk "packages/tabletalk-$VERSION-android-test.apk"
+          cp dist/web/index.html "packages/tabletalk-$VERSION-web.html"
+          cp dist/web/rules.wasm "packages/tabletalk-$VERSION-wasm32.wasm"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tabletalk-portable
+          path: packages/*
+          if-no-files-found: error
+
   publish:
     name: Publish GitHub Release
-    needs: [prepare, build]
+    needs: [prepare, build, portable]
     # A cancelled runner can cancel the matrix despite continue-on-error.
     # Explicit workflow cancellations still stop publication.
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build.result != 'failure' }}
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.portable.result == 'success' && needs.build.result != 'failure' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Download release notes
@@ -196,17 +200,22 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
-          mapfile -t files < <(find artifacts -type f -name '*.tar.gz' -print)
+          mapfile -t files < <(find artifacts -type f -name "tabletalk-$TAG-*" -print)
           test -s "artifacts/tabletalk-$TAG-linux-x64.tar.gz"
+          test -s "artifacts/tabletalk-$TAG-android-test.apk"
+          test -s "artifacts/tabletalk-$TAG-windows-x64.exe"
+          test -s "artifacts/tabletalk-$TAG-web.html"
+          test -s "artifacts/tabletalk-$TAG-wasm32.wasm"
           flags=(--verify-tag)
           if [[ "$GITHUB_EVENT_NAME" == push || ${#files[@]} -lt 5 ]]; then
             flags+=(--prerelease)
           fi
           printf '\n## 本次构建包\n' >> release-notes/release-notes.md
           for file in "${files[@]}"; do
-            tar -tzf "$file" > /dev/null
+            if [[ "$file" == *.tar.gz ]]; then tar -tzf "$file" > /dev/null; fi
             printf -- '- %s\n' "${file##*/}" >> release-notes/release-notes.md
           done
+          echo 'Android 为临时签名测试包，Windows 需要 WebView2。下载 HTML 后在本地浏览器打开即可离线使用。' >> release-notes/release-notes.md
           gh release create "$TAG" "${flags[@]}" "${files[@]}" \
             --title "tabletalk $TAG" \
             --notes-file release-notes/release-notes.md

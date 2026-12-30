@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>手谈 · tabletalk</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#f7efd9;background:radial-gradient(ellipse at top,#204e44,#092623 80%);min-height:100vh;font:16px system-ui,sans-serif;text-align:center}
+main{max-width:980px;margin:auto;padding:12px 8px 24px}
+header,nav{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+header{justify-content:space-between;margin:0 auto 12px;max-width:780px}
+button{cursor:pointer;touch-action:manipulation;background:#245248;color:inherit;border:1px solid #eed19855;border-radius:10px;padding:10px 16px;font:inherit}
+button:active{filter:brightness(1.3)}
+h1{font:600 clamp(44px,8vw,76px) serif;letter-spacing:.18em;margin:8vh 0 6px;color:#f6d79c}
+h2{font:600 21px serif;margin:0}
+small,p{color:#bfd4c9;line-height:1.65}
+.games{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;max-width:600px;margin:6vh auto}
+.games button{background:linear-gradient(145deg,#295b4f,#12382f);padding:24px 0;box-shadow:0 10px 22px #001c1733;font:22px serif}
+.games small{display:block;font:14px system-ui;margin-top:8px}
+.icon{height:78px;display:flex;align-items:center;justify-content:center;font-size:58px;margin-bottom:12px;color:#edce98}
+.icon img{height:72px}
+.board{position:relative;margin:auto;width:min(100%,72vh,680px);aspect-ratio:1;background:linear-gradient(120deg,#e4b16f,#f4d8a2,#d6a063);border-radius:10px;box-shadow:0 8px 25px #001b18aa;display:grid;grid-template-columns:repeat(var(--n),1fr);grid-template-rows:repeat(var(--n),1fr);overflow:hidden}
+.board.xq{aspect-ratio:500/552;width:min(100%,66vh,560px);background-size:100% 100%}
+.grid{position:absolute;inset:2.9% 3.2%;display:grid;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(10,1fr)}
+.point{border:0;padding:0;position:relative;background:transparent;display:grid;place-items:center;border-radius:50%}
+.point img{position:absolute;width:100%;height:100%}
+.axis{display:grid;place-items:center;font:bold clamp(10px,2.2vw,15px) system-ui;color:#57310f}
+.stone{width:88%;height:88%;border-radius:50%;box-shadow:1px 2px 3px #0007;background:radial-gradient(circle at 33% 25%,#666,#171717 50%,#000)}
+.white{background:radial-gradient(circle at 33% 25%,white,#fffdf4 50%,#bdad98)}
+.mark:after,.legal:after{content:"";position:absolute;inset:39%;background:#ed5538;border-radius:50%}
+.legal:after{background:#116854}
+.target:after,.chosen:after,.recent:after{content:"";position:absolute;inset:2%;border:3px solid #cb3924;border-radius:50%}
+.chosen:after{border-color:#008359}.recent:after{border-color:#fff4a4}
+.table{position:relative;background-size:100% 100%;border-radius:16px;min-height:315px;height:min(58vh,480px);font-size:clamp(12px,2vw,16px)}
+.seat,.center{position:absolute;transform:translate(-50%,-50%);width:36%}
+.s0{left:50%;top:81%}.s1{left:80%;top:49%}.s2{left:50%;top:19%}.s3{left:20%;top:49%}
+.center{left:50%;top:50%;width:19%;color:#ffe1a0}
+.center img{width:clamp(26px,6vw,46px);display:block;margin:auto}
+.tiles{display:flex;justify-content:center;flex-wrap:wrap;gap:1px}
+.tiles img{width:10%;max-width:29px}
+.sets img{width:7%;max-width:23px}
+.hand{margin:12px auto;gap:2px}
+.hand button{border:0;padding:0;background:none;width:6.7%;max-width:54px}
+.hand img{display:block;width:100%;max-width:none}
+.hand button:disabled{cursor:default}
+@media(max-width:600px){.hand button{width:12%}.hand{max-width:355px}button{padding:9px 12px}}
+@media(max-height:480px){.table{height:61vh;min-height:200px}.tiles img{max-width:17px}.center img{width:23px}.hand button{max-width:32px}main{padding-top:3px}header,.hand,p{margin:4px auto}button{padding:5px 10px}}
+</style>
+<main id="app">正在打开手谈…</main>
+<script>
+const media=/*MEDIA*/;
+/*APP*/
+</script>
+</html>
