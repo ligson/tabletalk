@@ -42,16 +42,17 @@ small,p{color:#bfd4c9;line-height:1.65}
 .hand-backs img{flex:1 1 0;width:auto;max-width:20px;min-width:0}
 .s1 .seat-title,.s3 .seat-title{writing-mode:horizontal-tb;white-space:nowrap;padding:3px 7px;margin:0 auto 5px;vertical-align:middle;font-size:.78em}
 .s1 .hand-line,.s3 .hand-line{flex-direction:column;gap:5px}
-.s1 .hand-backs,.s3 .hand-backs{flex-direction:column;flex-wrap:nowrap;width:28px;min-height:390px;height:390px;align-items:center;justify-content:center;margin:0 auto}
-.s1 .hand-backs img,.s3 .hand-backs img{width:25px;height:34px;min-width:25px;max-width:25px;margin:-4px 0 0;border-radius:3px}
+.s1 .hand-backs,.s3 .hand-backs{flex-direction:column;flex-wrap:nowrap;width:26px;min-height:300px;height:300px;align-items:center;justify-content:center;margin:0 auto}
+.s1 .hand-backs img,.s3 .hand-backs img{width:23px;height:31px;min-width:23px;max-width:23px;margin:-5px 0 0;border-radius:3px}
 .s1 .hand-backs img{transform:rotate(90deg)}
 .s3 .hand-backs img{transform:rotate(-90deg)}
-.public-river{position:absolute;z-index:1;left:50%;top:50%;transform:translate(-50%,-50%);width:48%;height:42%;padding:4px 7%;display:flex;align-content:center;justify-content:center;align-items:center;flex-wrap:wrap;gap:2px;overflow:hidden}
+.public-river{position:absolute;z-index:2;left:50%;top:50%;transform:translate(-50%,-50%);width:58%;height:58%;padding:4% 18%;display:flex;align-content:center;justify-content:center;align-items:center;flex-wrap:wrap;gap:2px;overflow:hidden}
 .public-river img{width:9%;max-width:24px;min-width:11px;filter:drop-shadow(0 1px 1px #001b1870)}
 .center{z-index:3}
-.s0{left:50%;top:81%}.s1{left:80%;top:49%}.s2{left:50%;top:19%}.s3{left:20%;top:49%}
-.center{left:50%;top:50%;width:19%;color:#ffe1a0}
-.center img{width:clamp(26px,6vw,46px);display:block;margin:auto}
+.s0{left:50%;top:78%}.s1{left:78%;top:50%}.s2{left:50%;top:22%}.s3{left:22%;top:50%}
+.center{left:50%;top:50%;width:27%;aspect-ratio:1;color:#ffe7af;background:linear-gradient(145deg,#174f47,#0a2e2b);border:3px solid #d5a451;border-radius:18%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-shadow:inset 0 0 0 6px #0a2e2b,inset 0 0 0 9px #b47c32,0 8px 22px #001b18aa;z-index:4}
+.remaining{font-size:clamp(18px,3.4vw,34px);line-height:1.1;letter-spacing:.04em;text-shadow:0 2px 3px #001b18}
+.center-caption{color:#d9bd82;font-size:clamp(10px,1.5vw,15px);letter-spacing:.16em}
 .tiles{display:flex;justify-content:center;flex-wrap:wrap;gap:1px}
 .tiles img{width:10%;max-width:29px}
 .sets img{width:7%;max-width:23px}
@@ -69,7 +70,7 @@ small,p{color:#bfd4c9;line-height:1.65}
 .action-pass{background:linear-gradient(145deg,#547b7a,#263f43);color:#e5f4ec}
 @media(max-width:600px){.hand button{width:12%}.hand{max-width:355px}button{padding:9px 12px}}
 @media(max-height:480px){.table{width:min(94vw,76vh)}.tiles img{max-width:17px}.center img{width:23px}.hand button{max-width:32px}main{padding-top:3px}header,.hand,p{margin:4px auto}button{padding:5px 10px}}
-@media(min-width:700px){body{overflow:hidden}.table{width:min(100%,calc(100vh - 245px),760px)}}
+@media(min-width:700px){html,body,main{height:100vh;overflow:hidden}.table{width:min(100%,calc(100vh - 245px),760px)}}
 </style>
 <main id="app">正在打开手谈…</main>
 <script>

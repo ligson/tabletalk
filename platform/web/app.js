@@ -239,7 +239,9 @@ function mahjong(){
       const base=80+p*180;
       for(let i=0;i<o[base];i++) image(publicRiver,media.mj[o[base+1+i]],'公共弃牌');
     }
-    const mid=el('div',table,'center','余 '+left);
+    const mid=el('div',table,'center');
+    el('strong',mid,'remaining','余 '+left+' 张');
+    el('small',mid,'center-caption','牌墙余量');
     function addTile(i){
       const b=button(hand,'',()=>act(i));
       b.disabled=phase!==1;
