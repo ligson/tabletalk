@@ -1,7 +1,7 @@
 namespace tabletalk_server
 
 fn user_json(user: User) -> str {
-    "{\"id\":${user.id},\"username\":\"${user.username}\",\"email\":\"${user.email}\",\"token\":\"${user.token}\"}"
+    "{\"id\":${user.id},\"username\":\"${user.username}\",\"email\":${std.json.encode(user.email)},\"token\":\"${user.token}\"}"
 }
 
 fn ascii_letter_or_digit(value: str) -> bool {
@@ -18,7 +18,15 @@ fn valid_username(value: str) -> bool {
 
 fn valid_email(value: str) -> bool {
     if value.len() < 6 || value.contains(" ") { return false }
-    value.contains("@") && value.contains(".")
+    let parts = value.split("@")
+    let domain = parts.get_cloned(1) ?? ""
+    parts.len() == 2 && !value.starts_with("@") && domain.contains(".") && !domain.starts_with(".") && !domain.ends_with(".") && !domain.contains("..")
+}
+
+fn valid_password(value: str) -> bool {
+    let count = 0u64
+    for _ in value.chars() { count += 1 }
+    count >= 6
 }
 
 fn valid_identifier(username: str, email: str) -> bool {

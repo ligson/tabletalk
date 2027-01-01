@@ -26,6 +26,8 @@
 	<string>13.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>加入好友房间语音时，用麦克风与同桌好友通话。</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

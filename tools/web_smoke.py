@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-page = Path('dist/web/index.html').read_text()
+page = Path('dist/web/offline.html').read_text()
 test = """
 <script>
 (async () => {
@@ -14,6 +14,41 @@ test = """
     document.querySelector(selector).click();
   };
   check(document.querySelectorAll('.games button').length===4,'menu');
+  const api=window.tabletalkApi;
+  let submissions=0;
+  window.tabletalkApi={
+    envelope:async()=>({success:true,data:{captchaId:'test',question:'test'}}),
+    authenticate:async path=>{
+      submissions++;
+      if(submissions===1) return {success:false,message:'username or email already exists'};
+      return {success:true,message:'ok',data:{username:'testUser',token:'test-session'}};
+    }
+  };
+  click('.account .ghost');
+  await Promise.resolve();
+  const field=name=>document.querySelector('[name="'+name+'"]');
+  field('account').value='testUser';
+  field('password').value='example';
+  field('confirm').value='example';
+  document.querySelector('.captcha-row input').value='test';
+  click('.captcha-refresh');
+  await Promise.resolve();
+  check(submissions===0,'refresh submitted form');
+  document.querySelector('.captcha-row input').value='test';
+  click('.auth-submit');
+  await Promise.resolve();
+  check(field('confirm') && document.querySelector('.form-message').textContent.includes('已存在'),'register error');
+  click('.auth-submit');
+  await Promise.resolve();
+  await Promise.resolve();
+  check(!field('confirm') && field('account').value==='testUser','registration transition');
+  field('password').value='example';
+  document.querySelector('.captcha-row input').value='test';
+  click('.auth-submit');
+  await Promise.resolve();
+  check(document.querySelector('.profile-trigger').textContent.includes('testUser'),'login');
+  click('.profile-trigger');click('.profile-sheet .danger');
+  window.tabletalkApi=api;
   click('.games button');
   click('main > nav button');
   click('[aria-label="H8"]');

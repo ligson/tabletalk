@@ -4,20 +4,22 @@ function engine(bytes) {
   e.__wasm_call_ctors?.();
   const ptr = e.blood_alloc(5296,16);
   if (!ptr) throw Error('无法分配棋局内存');
-  return (game,seed,input) => {
+  const run = (game,seed,input) => {
     if (input.length > 4096) throw Error('本局操作已达上限，请重新开局');
     new Uint8Array(e.memory.buffer,ptr,4096).set(input);
     const code = e.tt_step(game,seed,ptr,input.length,ptr+4096,1200);
     if (!code) throw Error('棋局无法计算，请重新开局');
     return [code,new Uint8Array(e.memory.buffer,ptr+4096,1200).slice()];
   };
+  run.exports=e;
+  return run;
 }
 const app = document.querySelector('#app');
 const decode = s => Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-const wasm = decode(media.wasm);
+let wasm,dispatchClient,session;
 let step,worker,timer,audio,source,muted=false;
 const scores = {五子棋:[0,0,0],麻将:[0,0,0]};
-const levels=['简单','中级','困难'];
+let levels;
 function el(tag,parent,cls='',text=''){
   const n=document.createElement(tag);
   n.className=cls;
@@ -55,11 +57,13 @@ app.addEventListener('click',()=>{
   if (audio?.state==='suspended') audio.resume();
 },true);
 function clear(){
+  socialPage="";
   clearTimeout(timer);
   worker?.terminate();
   worker=null;
   sound(68);
   app.classList.remove('mahjong');
+  app.classList.remove('auth-page');
   app.replaceChildren();
 }
 function header(title,restart){
@@ -71,15 +75,24 @@ function header(title,restart){
   if (restart) button(tools,'重开',restart);
   const toggle=button(tools,'',()=>{
     muted=!muted;
-    if(muted) sound(68);
-    toggle.textContent=muted?'开声音':'静音';
+    if(muted){cancelEvents();sound(68)}
+    toggle.textContent=muted?'开音效':'关音效';
   });
-  toggle.textContent=muted?'开声音':'静音';
+  toggle.textContent=muted?'开音效':'关音效';
 }
 function menu(){
+  leaveCall();cancelEvents();
   clear();
   el('h1',app,'','手谈');
-  el('small',app,'','T A B L E T A L K　 ·　离线棋室');
+  el('small',app,'','T A B L E T A L K　 ·　'+(session?'好友大厅':'离线棋室'));
+  if(session){
+    socialMenu();
+  }else{
+    const account=el('section',app,'account');
+    button(account,'登录',()=>authScreen('login'),'primary');
+    button(account,'注册',()=>authScreen('register'),'ghost');
+    el('small',account,'','不登录也能离线游玩');
+  }
   const games=el('div',app,'games');
   function card(name,hint,icon,start){
     const b=button(games,'',start);
@@ -96,10 +109,11 @@ function menu(){
     levels.forEach((l,i)=>button(nav,l,()=>start(i)));
     if(dual) button(nav,'同屏双人',()=>start(3));
   }
-  card('五子棋','人机 · 三档难度','●○',()=>choose('五子棋','黑',i=>stones(15,i)));
-  card('围棋','19 路 · 人机 / 双人','囲',()=>choose('围棋','黑',i=>stones(19,i),true));
-  card('中国象棋','人机 / 双人',media.xq[1],()=>choose('中国象棋','红',xiangqi,true));
-  card('麻将','十三张 · 不可吃',media.mj[27],mahjong);
+  const icons={gomoku:'●○',go:'囲',xiangqi:media.xq[1],mahjong:media.mj[27]};
+  const play={gomoku:i=>stones(15,i),go:i=>stones(19,i),xiangqi,mahjong};
+  for(const {id,title,hint,first,dual} of dispatchClient('games')){
+    card(title,hint,icons[id],()=>first?choose(title,first,play[id],dual):play[id]());
+  }
 }
 function result(name,code){
   const s=scores[name];
@@ -117,9 +131,9 @@ function opponent(game,level,info,receive){
   };
   return b=>task.postMessage({wasm,b,level,game});
 }
-function stones(n,level){
+function stones(n,level,net){
   const go=n===19;
-  header((go?'围棋':'五子棋')+' · '+(levels[level]||'双人'),()=>stones(n,level));
+  if(!net) header((go?'围棋':'五子棋')+' · '+(levels[level]||'双人'),()=>stones(n,level));
   const b=new Uint8Array(n*n), cells=[];
   const board=el('div',app,'board');
   board.style.setProperty('--n',n+2);
@@ -158,6 +172,15 @@ function stones(n,level){
     busy=true;
     info.textContent='白方思考中…';
     ask(b);
+  }
+  if(net){
+    net.data.forEach((side,i)=>{if(side)place(i,side)});
+    last?.classList.remove('mark');
+    cells[net.last]?.classList.add('mark');
+    cells.forEach((cell,i)=>{cell.onclick=()=>net.move(i);cell.disabled=!net.mine||!!b[i]});
+    info.textContent=net.prompt+(net.last===361?' · 上手停一手':'');
+    if(go) button(app,'停一手',()=>net.move(361)).disabled=!net.mine;
+    return;
   }
   const state=new Uint8Array(367);
   state.set([1,105,1],361);
@@ -295,5 +318,19 @@ function mahjong(){
   }
   paint();
 }
-try { step=engine(wasm); menu() }
-catch(err){ app.textContent='无法启动手谈，请更新浏览器或系统 WebView。'+err.message }
+async function boot(){
+  try {
+    if(media.wasm){
+      wasm=decode(media.wasm);
+    }else{
+      const response=await fetch(media.wasm_url,{cache:'no-cache'});
+      if(!response.ok) throw Error('WASM HTTP '+response.status);
+      wasm=new Uint8Array(await response.arrayBuffer());
+    }
+    step=engine(wasm);
+    dispatchClient=clientBridge(step.exports);
+    levels=dispatchClient("levels");
+    menu();
+  } catch(err){ app.textContent='无法启动手谈，请检查客户端资源。'+err.message }
+}
+boot();

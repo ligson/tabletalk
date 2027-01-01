@@ -1,11 +1,11 @@
 namespace tabletalk
 
 @derive(Copy, Eq)
-enum Screen { Menu, Difficulty, Gomoku, Go, Xiangqi, Mahjong }
+enum Screen { Menu, Login, Difficulty, Gomoku, Go, Xiangqi, Mahjong }
 @derive(Copy, Eq)
 enum Result { Playing, Won, Lost, Draw }
-@derive(Copy)
 struct State {
+    account: str = ""
     art: [ui.ImageId; 36] = [ui.ImageId.none(); 36]
     muted: bool = false
     sound_failed: bool = false
@@ -28,5 +28,5 @@ struct State {
     draws: u64 = 0
     games: u64 = 0
 }
-@derive(Copy, Eq)
-enum Msg { MjNext(u64), ToggleSound, ChooseMahjong, MahjongAction(MjAction), ChooseGomoku, ChooseGo, ChooseXiangqi, ChooseEasy, ChooseNormal, ChooseHard, ChooseDual, Reply(u64), Cell(u64), GoCell(u64), XiangqiCell(u64), Reset, Back }
+@derive(Eq)
+enum Msg { AccountEdited(str), MjNext(u64), ToggleSound, OpenLogin, ChooseMahjong, MahjongAction(MjAction), ChooseGomoku, ChooseGo, ChooseXiangqi, ChooseEasy, ChooseNormal, ChooseHard, ChooseDual, Reply(u64), Cell(u64), GoCell(u64), XiangqiCell(u64), Reset, Back }

@@ -1,14 +1,226 @@
 namespace tabletalk_server
 
-fn room_json(room: Room) -> str {
-    "{\"id\":${room.id},\"code\":\"${room.code}\",\"owner\":${room.owner},\"game\":\"${room.game}\",\"status\":\"${room.status}\",\"maxPlayers\":${room.max_players},\"players\":${room.players}}"
+fn configure(mut r: Room,body: str) -> bool {
+    let chips = number(body,"initialChips",r.chips)
+    let limit = number(body,"roundLimit",r.limit)
+    if chips < 1 || chips > 100000 || limit > 100 { return false }
+    r.chips = chips
+    r.limit = limit
+    r.balances = [chips.to_i64();4]
+    true
 }
 
-fn room_code(id: u64) -> str {
-    let alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    let a = "${alphabet.byte((id * 7 + 3) % alphabet.len())}"
-    let b = "${alphabet.byte((id * 11 + 9) % alphabet.len())}"
-    let c = "${alphabet.byte((id * 17 + 5) % alphabet.len())}"
-    let d = "${alphabet.byte((id * 23 + 1) % alphabet.len())}"
-    "$a$b$c$d"
+fn invitation(s: ServerState,r: Room,i: u64) -> str {
+    let n = 0u64
+    for p in 0..r.size { if r.seats[p] != 0 { n += 1 } }
+    "{\"id\":${r.ids[i]},\"seat\":$i,\"user\":${profile(s,r.invited[i])},\"owner\":${profile(s,r.owner)},\"code\":\"${r.code}\",\"game\":\"${r.game}\",\"initialChips\":${r.chips},\"roundLimit\":${r.limit},\"occupiedCount\":$n,\"seconds\":${r.until[i]-s.now}}"
+}
+
+fn inbox(s: ServerState,id: u64) -> str {
+    let list = Vec.new<str>()
+    for r in s.rooms.view_of() {
+        for i in 1..r.size { if r.invited[i] == id { list.push(invitation(s,r,i)) } }
+    }
+    "[${std.text.join(list,",")}]"
+}
+
+fn snapshot(s: ServerState,r: Room,id: u64) -> str {
+    let members = Vec.new<str>()
+    let pending = Vec.new<str>()
+    let waiting = Vec.new<u64>()
+    let ready = 0u64
+    for i in 0..r.size {
+        let uid = r.seats[i]
+        if r.invited[i] != 0 && r.owner == id { pending.push(invitation(s,r,i)) }
+        if uid == 0 { continue }
+        if r.ready[i] { ready += 1 }
+        if !r.online[i] || (i > 0 && !r.ready[i]) { waiting.push(uid) }
+        let previous = if r.round > 1 { (wind(r,i)+1)%4 } else { wind(r,i) }
+        let label = if r.game != "mahjong" || r.status == "playing" || r.round == 1 { "" }
+            else if r.position.winner == 5 { "流局" }
+            else if r.position.won[previous] { if r.position.mj.phase == .React { "胡牌" } else { "自摸" } }
+            else if r.position.mj.phase == .React && r.position.mj.seat == previous { "点炮" } else { "" }
+        members.push("{\"user\":${profile(s,uid)},\"seat\":$i,\"dice\":${r.dice[i]},\"wind\":${wind(r,i)},\"host\":${i==0},\"online\":${r.online[i]},\"ready\":${r.ready[i]},\"chips\":${r.balances[i]},\"result\":\"$label\",\"pending\":${r.position.points[wind(r,i)]},\"delta\":${r.changes[i]}}")
+    }
+    let state = if r.status == "playing" { project(r,wind(r,seat(r,id))) } else { "null" }
+    let match_id = if r.status == "playing" { match_key(r) } else { "" }
+    "{\"code\":\"${r.code}\",\"game\":\"${r.game}\",\"owner\":${r.owner},\"status\":\"${r.status}\",\"version\":${r.version},\"roundNo\":${r.round},\"rulesVersion\":${r.rules},\"maxPlayers\":${r.size},\"roundLimit\":${r.limit},\"initialChips\":${r.chips},\"members\":[${std.text.join(members,",")}],\"invites\":[${std.text.join(pending,",")}],\"occupiedCount\":${members.len()},\"readyCount\":$ready,\"requiredReady\":${r.size-1},\"canStart\":${can_start(r)},\"waitingFor\":${std.json.encode(waiting)},\"matchId\":\"$match_id\",\"sorted\":${r.sorted},\"rollRound\":${r.roll_round},\"mediaEpoch\":${r.media_epoch},\"soundCount\":${r.sounds.len()},\"sounds\":${recent_sounds(r)},\"position\":$state}"
+}
+
+fn decide(mut s: ServerState,id: u64,path: str,body: str) -> str {
+    let action = json_string(body,"decision")
+    for j in 0..s.rooms.len() {
+        let r = s.rooms[j].clone()
+        for i in 1..r.size {
+            if r.invited[i] == 0 || path != "/api/v1/room-invites/${r.ids[i]}/decision" { continue }
+            if action == "cancel" {
+                if r.owner != id { return denied() }
+            } else {
+                if r.invited[i] != id { return denied() }
+                if action == "accept" {
+                    if current(s,id) < s.rooms.len() { return conflict("请先退出当前房间") }
+                    if r.seats[i] != 0 || r.status != "waiting" || !friends(s,id,r.owner) { return denied() }
+                    r.seats[i] = id
+                    r.online[i] = true
+                    r.ready[i] = false
+                } else if action != "decline" { return invalid() }
+            }
+            r.invited[i] = 0
+            r.version += 1
+            s.rooms[j] = r
+            return ok("{}")
+        }
+    }
+    json_error("410 Gone","邀请已失效")
+}
+
+fn invite(s: ServerState,mut r: Room,body: str) -> str {
+    let doc = try { std.json.Doc.parse(body)? } catch { std.json.Bad { .. } => return invalid() }
+    let results = Vec.new<str>()
+    if doc.root().get("userIds") is .Some(ids) {
+        if !ids.is_array() || ids.len() == 0 || ids.len() >= r.size { return invalid() }
+        for idx in 0..ids.len() { if ids.at(idx) is .Some(node) {
+            let peer = node.as_u64() ?? 0
+            if peer == 0 || peer > s.users.len() || !friends(s,r.owner,peer) { return denied() }
+            if current(s,peer) < s.rooms.len() { return conflict("好友已在房间中") }
+            let target = number(body,"seat",4)
+            for i in 1..r.size {
+                if r.invited[i] == peer { return conflict("好友已受邀") }
+                if target == 4 && r.invited[i] == 0 && r.seats[i] == 0 { target = i }
+            }
+            if target == 0 || target >= r.size || r.invited[target] != 0 || r.seats[target] != 0 { return conflict("座位已被占用") }
+            r.version += 1
+            r.invited[target] = peer
+            r.until[target] = s.now+120
+            r.ids[target] = s.seed*10+target
+            results.push(invitation(s,r,target)) }
+        }
+        return ok("[${std.text.join(results,",")}]")
+    }
+    invalid()
+}
+
+fn room_action(mut s: ServerState,mut r: Room,i: u64,path: str,body: str) -> str {
+    if path == "/voice/token" { return media_ticket(s.media,r,i) }
+    if path == "/voice" {
+        if configured(s.media) { return conflict("当前房间使用 LiveKit，请更新客户端") }
+        return voice_exchange(mut r,i,body,s.now,s.seed)
+    }
+    if path == "/heartbeat" { return ok(snapshot(s,r,r.seats[i])) }
+    let key = json_string(body,"requestId")
+    if (path == "/start" || path == "/restart") && i == 0 {
+        if key.is_empty() || key.len() > 80 { return invalid() }
+        for k in 0..r.starts.len() {
+            if k%2 == 0 && r.starts[k] == key { return ok(r.starts[k+1]) }
+        }
+    }
+    if path == "/actions" {
+        if r.status != "playing" || !present(r) { return conflict("对局暂停或已结束") }
+        if number(body,"expectedVersion",0) != r.version || number(body,"sequence",0) != r.position.sequence+1 { return conflict("局面已更新") }
+        let actor = wind(r,i)
+        let action = number(body,"action",999)
+        let capture = r.game == "xiangqi" && action < 90 && r.position.chess.board[action] != 0
+        if !play(mut r,actor,body) { return conflict("当前不能这样操作") }
+        r.version += 1
+        r.position.sequence += 1
+        if r.game == "mahjong" {
+            if action < 34 { r.sounds.push(action+actor%2*34) }
+            else if action != 69 { r.sounds.push(if action == 70 { 104 } else { 100+r.position.mj.event }) }
+        } else if action != 1000 && action != 361 { r.sounds.push(if capture { 71 } else { 70 }) }
+        if r.position.winner != 4 { settle(mut s,mut r) }
+        return ok("{}")
+    }
+    if path == "/restart" {
+        if i != 0 { return denied() }
+        if r.status != "playing" || !present(r) || number(body,"expectedVersion",0) != r.version { return conflict("请确认最新局面及所有玩家在线") }
+        r.attempt += 1
+        return begin_round(s,mut r,key)
+    }
+    if r.status != "waiting" { return conflict("房间已开局或已关闭") }
+    if path == "/leave" { leave(mut r,i); return ok("{}") }
+    if path == "/roll" {
+        if number(body,"rollRound",0) != r.roll_round { return conflict("请确认最新掷骰轮次") }
+        return roll(mut r,i,s.seed)
+    }
+    if path == "/ready" {
+        if i == 0 { return denied() }
+        if number(body,"roundNo",0) != r.round || number(body,"rulesVersion",0) != r.rules { return conflict("请确认最新房规") }
+        let doc = try { std.json.Doc.parse(body)? } catch { std.json.Bad { .. } => return invalid() }
+        if doc.root().get("ready") is .Some(node) {
+            if node.as_bool() is .Some(value) {
+                if r.ready[i] != value { r.ready[i] = value; r.version += 1 }
+                return ok("{}")
+            }
+        }
+        return invalid()
+    }
+    if i != 0 { return denied() }
+    if path == "/invites" {
+        if key.is_empty() || key.len() > 80 { return invalid() }
+        for k in 0..r.batches.len() {
+            if k%2 == 0 && r.batches[k] == key { return r.batches[k+1].clone() }
+        }
+        let reply = invite(s,mut r,body)
+        if reply.starts_with("HTTP/1.1 200 ") {
+            r.batches.push(key)
+            r.batches.push(reply.clone())
+        }
+        return reply
+    }
+    if number(body,"expectedVersion",0) != r.version { return conflict("房间有变化，请重新确认") }
+    if path == "/remove" && r.round == 1 {
+        let target = seat(r,number(body,"userId",0))
+        if target == 0 || target >= r.size || r.seats[target] == 0 { return invalid() }
+        leave(mut r,target)
+        return ok("{}")
+    }
+    if path == "/rules" && r.round == 1 {
+        if !configure(mut r,body) { return invalid() }
+        r.rules += 1
+        r.version += 1
+        r.invited = [0u64;4]
+        r.ready = [false;4]
+        return ok("{}")
+    }
+    if path == "/start" {
+        if !can_start(r) { return conflict("请等待所有好友入座、在线并准备") }
+        return begin_round(s,mut r,key)
+    }
+    missing()
+}
+
+fn recent_sounds(r: Room) -> str {
+    let n = r.sounds.len()
+    std.json.encode(r.sounds.slice(if n > 12 { n-12 } else { 0 },n))
+}
+
+fn match_key(r: Room) -> str { "${r.code}-${r.round}-${r.attempt}" }
+
+fn begin_round(s: ServerState,mut r: Room,move key: str) -> str {
+    r.status = "playing"
+    r.version += 1
+    r.position = Position {}
+    r.position.chess.board = xq_initial()
+    if r.game == "mahjong" {
+        if s.shuffle.len() != 544 { return json_error("500 Internal Server Error","洗牌失败") }
+        deal_online(mut r.position.mj,s.shuffle.view_of())
+    }
+    let result = "{\"matchId\":\"${match_key(r)}\",\"roundNo\":${r.round},\"version\":${r.version}}"
+    r.starts.push(key)
+    r.starts.push(result.clone())
+    return ok(result)
+}
+
+fn settle(mut s: ServerState,mut r: Room) {
+    for i in 0..r.size {
+        let delta = if r.game == "mahjong" { r.position.points[wind(r,i)] } else if r.position.winner == 5 { 0i64 } else if r.position.winner == i { (r.size.to_i64()-1)*5 } else { -5i64 }
+        r.changes[i] = delta
+        r.balances[i] += delta
+        s.records.push(Record {player:r.seats[i],game:r.game.clone(),matchId:match_key(r),delta,balance:r.balances[i]})
+    }
+    s.dirty = true
+    r.ready = [false;4]
+    r.status = if r.round == r.limit { "closed" } else { "waiting" }
+    r.attempt = 0
+    r.round += 1
 }

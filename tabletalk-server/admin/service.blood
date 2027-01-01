@@ -1,0 +1,102 @@
+namespace tabletalk_server
+
+struct Admin {
+    name:str = ""
+    salt:str = ""
+    digest:str = ""
+    token:str = ""
+    expires:u64 = 0
+    failures:u64 = 0
+    retry:u64 = 0
+}
+
+fn admin_snapshot(s:ServerState) -> str {
+    let users = Vec.new<str>()
+    let rooms = Vec.new<str>()
+    let counts = Vec.new<u64>()
+    for _ in 0..s.users.len() { counts.push(0) }
+    for rec in s.records.view_of() {
+        if rec.player>0 && rec.player<=counts.len() { counts[rec.player-1]+=1 }
+    }
+    for u in s.users.view_of() {
+        users.push("{\"id\":${u.id},\"username\":${std.json.encode(u.username)},\"email\":${std.json.encode(u.email)},\"disabled\":${u.disabled},\"online\":${online(s,u.id)},\"games\":${counts[u.id-1]}}")
+    }
+    for r in s.rooms.view_of() {
+        if r.status == "closed" { continue }
+        let seats = Vec.new<str>()
+        for i in 0..r.size {
+            seats.push("{\"id\":${r.seats[i]},\"ready\":${r.ready[i]}}")
+        }
+        rooms.push("{\"code\":${std.json.encode(r.code)},\"game\":${std.json.encode(r.game)},\"owner\":${r.owner},\"round\":${r.round},\"status\":${std.json.encode(r.status)},\"seats\":[${std.text.join(seats,",")}]}")
+    }
+    ok("{\"users\":[${std.text.join(users,",")}],\"rooms\":[${std.text.join(rooms,",")}]}")
+}
+
+fn admin_request(mut s:ServerState,request:str,path:str,method:str) -> str {
+    if s.admin.name.is_empty() { return missing() }
+    if method=="POST" && path=="/api/v1/admin/login" {
+        if s.now<s.admin.retry { return json_error("429 Too Many Requests","尝试次数过多，请稍后再试") }
+        let body = request_body(request)
+        let id = json_string(body,"captchaId")
+        let answer = json_string(body,"captchaCode")
+        let valid = !id.is_empty() && !answer.is_empty() && captcha_is_valid(s,id,answer)
+        for i in 0..s.captchas.len() {
+            if s.captchas[i].id==id { s.captchas[i].id=""; s.captchas[i].answer="" }
+        }
+        if !valid || digest_password(json_string(body,"password"),s.admin.salt)!=s.admin.digest || json_string(body,"username")!=s.admin.name {
+            s.admin.failures+=1
+            if s.admin.failures>=5 { s.admin.retry=s.now+60; s.admin.failures=0 }
+            return json_error("401 Unauthorized","管理员账号、密码或验证码有误")
+        }
+        s.admin.failures=0
+        s.admin.token=s.nonce.clone()
+        s.admin.expires=s.now+3600
+        return ok("{\"token\":\"${s.admin.token}\"}")
+    }
+    if s.admin.token.is_empty() || s.admin.token!=bearer(request) || s.admin.expires<=s.now {
+        return json_error("401 Unauthorized","请重新登录管理后台")
+    }
+    if method=="POST" && path=="/api/v1/admin/password" {
+        return change_admin_password(mut s,request_body(request))
+    }
+    if method=="POST" && path=="/api/v1/admin/logout" {
+        s.admin.token=""
+        return ok("{}")
+    }
+    sweep(mut s)
+    if method=="GET" && path=="/api/v1/admin/snapshot" { return admin_snapshot(s) }
+    if method=="POST" && path.starts_with("/api/v1/admin/users/") {
+        for i in 0..s.users.len() {
+            let id=i+1
+            let disable=path=="/api/v1/admin/users/$id/disable"
+            if !disable && path!="/api/v1/admin/users/$id/enable" { continue }
+            if disable && current(s,id)<s.rooms.len() { return conflict("玩家仍在房间内，请先等待退房") }
+            s.users[i].disabled=disable
+            if disable { s.users[i].token=""; s.users[i].seen=0 }
+            s.dirty=true
+            return ok("{}")
+        }
+    }
+    missing()
+}
+
+test "admin access is opt in, separate from players and expires" {
+    let s=ServerState {users:Vec.new(),rooms:Vec.new(),next_user:2,next_room:1,captchas:Vec.new(),next_captcha:1}
+    s.users.push(User {id:1,username:"test",email:"",password:"private-hash",token:"player",seen:1})
+    let path="/api/v1/admin/snapshot"
+    let request="GET $path HTTP/1.1\r\nAuthorization: Bearer manager\r\n\r\n"
+    assert handle(mut s,request).1.contains("404 Not Found")
+    s.admin=Admin {name:"owner",token:"manager",expires:10}
+    assert handle(mut s,"GET $path HTTP/1.1\r\nAuthorization: Bearer player\r\n\r\n").1.contains("401 Unauthorized")
+    let result=handle(mut s,request).1
+    assert result.contains("200 OK") && !result.contains("private-hash") && !result.contains("player") && !result.contains("manager")
+    let revoke="POST /api/v1/admin/users/1/disable HTTP/1.1\r\nAuthorization: Bearer manager\r\n\r\n{}"
+    let changed=handle(mut s,revoke)
+    assert changed.0.dirty && changed.0.users[0].disabled && changed.0.users[0].token.is_empty()
+    let r=Room {code:"test",game:"go",owner:1,size:2,chips:100,limit:0}
+    r.seats[0]=1
+    s.rooms.push(r)
+    assert handle(mut s,revoke).1.contains("409 Conflict")
+    s.now=10
+    assert handle(mut s,request).1.contains("401 Unauthorized")
+}

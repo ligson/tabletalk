@@ -1,0 +1,68 @@
+namespace tabletalk_server
+
+// Only transient negotiation data is relayed. Audio travels between peers.
+@derive(std.Json)
+struct Signal {
+    sender: u64
+    to: u64
+    generation: u64
+    target: u64
+    serial: u64
+    payload: str
+}
+
+struct Call {
+    joined: [u64;4] = [0u64;4]
+    seen: [u64;4] = [0u64;4]
+    serial: u64 = 0
+    messages: Vec<Signal> = Vec.new()
+}
+
+fn disconnect(mut call: Call,i: u64) {
+    if call.joined[i] == 0 { return }
+    call.joined[i] = 0
+    let keep = Vec.new<Signal>()
+    for msg in call.messages.view_of() {
+        if msg.sender != i && msg.to != i { keep.push(msg.clone()) }
+    }
+    call.messages = keep
+}
+
+fn voice_exchange(mut r: Room,i: u64,body: str,now: u64,seed: u64) -> str {
+    if r.status == "closed" { return denied() }
+    let action = json_string(body,"action")
+    let generation = number(body,"generation",0)
+    if action == "join" {
+        disconnect(mut r.call,i)
+        r.call.joined[i] = seed+1
+    } else if generation == 0 || generation != r.call.joined[i] {
+        return conflict("通话已结束，请重新加入")
+    } else if action == "leave" {
+        disconnect(mut r.call,i)
+        return ok("{}")
+    } else if action == "signal" {
+        let to = number(body,"to",4)
+        let target = number(body,"target",0)
+        let payload = json_string(body,"payload")
+        if to >= r.size || to == i || target == 0 || r.call.joined[to] != target { return denied() }
+        if payload.is_empty() || payload.len() > 6000 || r.call.messages.len() >= 192 { return invalid() }
+        r.call.serial += 1
+        r.call.messages.push(Signal {sender:i,to,generation,target,serial:r.call.serial,payload})
+        return ok("{}")
+    } else if action != "poll" { return invalid() }
+    r.call.seen[i] = now
+    let ack = number(body,"ack",0)
+    let pending = Vec.new<Signal>()
+    let keep = Vec.new<Signal>()
+    for msg in r.call.messages.view_of() {
+        if msg.to == i {
+            if msg.serial <= ack { continue }
+            pending.push(msg.clone())
+        }
+        keep.push(msg.clone())
+    }
+    r.call.messages = keep
+    let peers = Vec.new<u64>()
+    for j in 0..r.size { peers.push(r.call.joined[j]) }
+    ok("{\"peers\":${std.json.encode(peers)},\"messages\":${std.json.encode(pending)}}")
+}

@@ -1,0 +1,20 @@
+name: tabletalk
+services:
+  server:
+    image: "${IMAGE:?Set IMAGE in .env}"
+    container_name: tabletalk-server
+    restart: unless-stopped
+    user: "${RUN_AS:-10001:10001}"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment:
+      LIVEKIT_URL: "${LIVEKIT_URL:-}"
+      ENABLE_ADMIN: "${ENABLE_ADMIN:-0}"
+    volumes:
+      - ./config:/config:ro
+      - ./config/admin:/admin-state
+      - ./data:/state
+      - ./logs:/logs
+    ports:
+      - "127.0.0.1:8080:8080"

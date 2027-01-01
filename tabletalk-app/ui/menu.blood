@@ -9,10 +9,12 @@ fn draw_menu(s: State, mut v: ui.View<Msg>) {
         v.text("title", "tabletalk 手谈", title)
         v.text("sub", "熟人棋牌 · 离线也能玩", sub)
         v.text("pick", "选择游戏", title)
-        v.button("gomoku", "五子棋", .ChooseGomoku)
-        v.button("go", "围棋", .ChooseGo)
-        v.button("xiangqi", "中国象棋", .ChooseXiangqi)
-        v.button("mahjong", "麻将 · 十三张", .ChooseMahjong)
+        v.button("login", "账号输入测试", .OpenLogin)
+        v.text("online", "原生 UI 预览 · 本地离线对局", sub)
+        for game in games_menu() {
+            let action = if game.id == "gomoku" { Msg.ChooseGomoku } else if game.id == "go" { Msg.ChooseGo } else if game.id == "xiangqi" { Msg.ChooseXiangqi } else { Msg.ChooseMahjong }
+            v.button(game.id, game.title, move action)
+        }
         v.text("stats", "五子棋  ${s.wins} 胜  ${s.losses} 负  ${s.draws} 和", sub)
     }
 }

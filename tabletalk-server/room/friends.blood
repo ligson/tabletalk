@@ -1,0 +1,149 @@
+namespace tabletalk_server
+
+fn profile(s: ServerState,id: u64) -> str {
+    let u = s.users[id-1].clone()
+    let name = if u.username.is_empty() { "棋友$id" } else { u.username }
+    "{\"id\":$id,\"number\":\"T-$id\",\"name\":${std.json.encode(name)}}"
+}
+
+fn pair(l: Link,a: u64,b: u64) -> bool {
+    (l.sender == a && l.target == b) || (l.sender == b && l.target == a)
+}
+
+fn friends(s: ServerState,a: u64,b: u64) -> bool {
+    for l in s.links.view_of() { if pair(l,a,b) && l.status == "accepted" { return true } }
+    false
+}
+
+fn contacts(s: ServerState,id: u64,accepted: bool) -> str {
+    let list = Vec.new<str>()
+    for i in 0..s.links.len() {
+        let l = s.links[i].clone()
+        if l.sender != id && l.target != id { continue }
+        let peer = if l.sender == id { l.target } else { l.sender }
+        let user = profile(s,peer)
+        if accepted && l.status == "accepted" {
+            list.push("{\"user\":$user,\"online\":${online(s,peer)},\"busy\":${current(s,peer)<s.rooms.len()}}")
+        }
+        if !accepted && l.status == "pending" {
+            list.push("{\"id\":${i+1},\"user\":$user,\"incoming\":${l.target==id}}")
+        }
+    }
+    "[${std.text.join(list,",")}]"
+}
+
+fn modify_friend(mut s: ServerState,id: u64,method: str,path: str,body: str) -> str {
+    if method == "POST" && path == "/api/v1/friend-requests" {
+        let peer = number(body,"targetUserId",0)
+        if peer == 0 || peer > s.users.len() { return missing() }
+        if peer == id { return conflict("不能添加自己") }
+        for l in s.links.view_of() {
+            if !pair(l,id,peer) { continue }
+            if l.status == "accepted" { return conflict("已经是好友了") }
+            if l.status == "pending" { return conflict("已有申请，请查看好友申请") }
+            if l.sender == id && s.now >= l.changed && s.now < l.changed+30 { return conflict("请稍后再申请") }
+        }
+        s.links.push(Link {sender:id,target:peer,status:"pending",changed:s.now})
+        s.dirty = true
+        return ok("{}")
+    }
+    for i in 0..s.links.len() {
+        let l = s.links[i].clone()
+        if l.sender != id && l.target != id { continue }
+        let peer = if l.sender == id { l.target } else { l.sender }
+        if method == "DELETE" && path == "/api/v1/friends/$peer" && l.status == "accepted" {
+            l.status = "removed"
+            for j in 0..s.rooms.len() {
+                let r = s.rooms[j].clone()
+                if r.owner != id && r.owner != peer { continue }
+                for k in 1..r.size {
+                    if pair(l,r.owner,r.invited[k]) { r.invited[k] = 0; r.version += 1 }
+                }
+                s.rooms[j] = r
+            }
+        } else if method == "POST" && path == "/api/v1/friend-requests/${i+1}/decision" && l.status == "pending" {
+            let action = json_string(body,"decision")
+            if (l.sender == id && action != "cancel") || (l.target == id && action != "accept" && action != "decline") { return denied() }
+            l.status = if action == "accept" { "accepted" } else { "removed" }
+        } else { continue }
+        l.changed = s.now
+        s.links[i] = l
+        s.dirty = true
+        return ok("{}")
+    }
+    missing()
+}
+
+fn social(mut s: ServerState,id: u64,method: str,path: str,body: str) -> str {
+    let idx = current(s,id)
+    if method == "GET" {
+        let prefix = "/api/v1/users/lookup?key="
+        if path.starts_with(prefix) {
+            let key = path[prefix.len()..path.len()]
+            for u in s.users.view_of() {
+                if (!key.is_empty() && u.username == key) || key == "T-${u.id}" { return ok(profile(s,u.id)) }
+            }
+            return json_error("404 Not Found","没有找到这位棋友")
+        }
+        if path == "/api/v1/friends" { return ok(contacts(s,id,true)) }
+        if path == "/api/v1/friend-requests" { return ok(contacts(s,id,false)) }
+        if path == "/api/v1/room-invites" { return ok(inbox(s,id)) }
+        let active = if idx < s.rooms.len() { snapshot(s,s.rooms[idx],id) } else { "null" }
+        if path == "/api/v1/rooms" { return ok(if active == "null" { "[]" } else { "[$active]" }) }
+        if path == "/api/v1/lobby" {
+            let last_room = "null"
+            if idx == s.rooms.len() {
+                for r in s.rooms.view_of() {
+                    if r.status == "closed" && r.round > 1 && seat(r,id) < 4 && r.round == r.limit+1 {
+                        last_room = snapshot(s,r,id)
+                    }
+                }
+            }
+            let recent = Vec.new<Record>()
+            for rec in s.records.view_of() { if rec.player == id { recent.push(rec.clone()) } }
+            let first = if recent.len() > 10 { recent.len()-10 } else { 0u64 }
+            return ok("{\"me\":${profile(s,id)},\"friends\":${contacts(s,id,true)},\"requests\":${contacts(s,id,false)},\"invites\":${inbox(s,id)},\"room\":$active,\"lastRoom\":$last_room,\"history\":${std.json.encode(recent.slice(first,recent.len()))}}")
+        }
+    }
+    if path.starts_with("/api/v1/friend") { return modify_friend(mut s,id,method,path,body) }
+    if method == "POST" && path == "/api/v1/rooms" {
+        if idx < s.rooms.len() { return conflict("请先退出当前房间") }
+        let game = json_string(body,"game")
+        if !supported_game(game) { return invalid() }
+        let r = Room {code:"R${s.seed}-${s.next_room}",owner:id,game:game.clone(),size:if game == "mahjong" { 4 } else { 2 },chips:100,limit:0}
+        if !configure(mut r,body) { return invalid() }
+        r.seats[0] = id
+        r.online[0] = true
+        s.next_room += 1
+        let data = snapshot(s,r,id)
+        s.rooms.push(r)
+        return json_response("201 Created",data)
+    }
+    if method == "POST" && path.starts_with("/api/v1/room-invites/") { return decide(mut s,id,path,body) }
+    for j in 0..s.rooms.len() {
+        let r = s.rooms[j].clone()
+        let prefix = "/api/v1/rooms/${r.code}"
+        if path != prefix && !path.starts_with("$prefix/") { continue }
+        let i = seat(r,id)
+        if i == 4 { return denied() }
+        if method == "GET" && path == prefix { return ok(snapshot(s,r,id)) }
+        if method == "DELETE" && path == prefix {
+            if i != 0 { return denied() }
+            if r.status == "closed" { return conflict("房间已结束") }
+            let keep = Vec.new<Record>()
+            for rec in s.records.view_of() {
+                if !rec.matchId.starts_with("${r.code}-") { keep.push(rec.clone()) }
+            }
+            s.records = keep
+            s.dirty = true
+            if configured(s.media) { s.close_media = "tt-${r.code}-${r.media_epoch}" }
+            let removed = s.rooms.try_remove(j)
+            return ok("{}")
+        }
+        if method != "POST" { return missing() }
+        let reply = room_action(mut s,mut r,i,path[prefix.len()..path.len()],body)
+        if reply.starts_with("HTTP/1.1 200 ") { s.rooms[j] = r }
+        return reply
+    }
+    missing()
+}

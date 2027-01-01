@@ -26,7 +26,7 @@ LAUNCHER
   chmod +x "$app/Contents/MacOS/tabletalk"
 fi
 
-cp "$root/dist/web/index.html" "$app/Contents/Resources/index.html"
+cp "$root/dist/web/offline.html" "$app/Contents/Resources/index.html"
 sed "s/@VERSION@/$version/g" platform/macos/Info.plist > "$app/Contents/Info.plist"
 if [[ -f assets/brand/tabletalk-icon.icns ]]; then
   cp assets/brand/tabletalk-icon.icns "$app/Contents/Resources/tabletalk-icon.icns"

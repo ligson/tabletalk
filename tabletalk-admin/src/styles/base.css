@@ -1,0 +1,77 @@
+:root {
+  font-family: Inter, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color: #182e33;
+  background: #f3f6f7;
+  font-size: 14px;
+}
+* {
+  box-sizing: border-box;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+small {
+  font-size: 13px;
+  color: #718187;
+}
+h1,
+h2 {
+  margin: 0;
+  letter-spacing: 0.02em;
+}
+h1 {
+  font-size: 26px;
+}
+h2 {
+  font-size: 17px;
+}
+p,
+h2 {
+  overflow-wrap: anywhere;
+}
+.flex,
+.title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.title {
+  justify-content: space-between;
+}
+.title {
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+.title .flex {
+  font-size: 13px;
+  color: #617479;
+}
+.panel {
+  background: white;
+  border: 1px solid #e5ebed;
+  border-radius: 15px;
+  box-shadow: 0 3px 8px #163c3604;
+  padding: 24px;
+  margin: 20px 0;
+}
+.panel .ant-btn-link {
+  padding: 0 6px;
+}
+@media (max-width: 760px) {
+  .panel {
+    padding: 14px;
+  }
+  .title {
+    margin-bottom: 15px;
+  }
+  .title .flex {
+    gap: 8px;
+  }
+  .panel .title small {
+    font-size: 11px;
+  }
+}

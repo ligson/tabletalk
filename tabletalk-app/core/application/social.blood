@@ -1,0 +1,54 @@
+namespace tabletalk
+
+// The host stores this projection alongside its last authenticated snapshot.
+@derive(std.Json)
+struct RoomView {
+    host: bool = false
+    canStart: bool = false
+    playing: bool = false
+    paused: bool = false
+    mine: bool = false
+    ready: bool = false
+    seat: u64 = 0
+    free: u64 = 0
+    prompt: str = ""
+    action: str = ""
+}
+
+fn room_view(body: str) -> str {
+    let doc = try { std.json.Doc.parse(body)? } catch { std.json.Bad { .. } => return "" }
+    let root = doc.root()
+    let me = 0u64
+    if root.get("me") is .Some(user) { if user.get("id") is .Some(id) { me = id.as_u64() ?? 0 } }
+    let view = RoomView {}
+    if root.get("room") is .Some(r) {
+        if r.is_null() { return std.json.encode(view) }
+        if r.get("owner") is .Some(id) { view.host = id.as_u64() == .Some(me) }
+        if r.get("canStart") is .Some(flag) { view.canStart = view.host && (flag.as_bool() ?? false) }
+        if r.get("maxPlayers") is .Some(n) { view.free = n.as_u64() ?? 0 }
+        if r.get("invites") is .Some(list) { if view.free >= list.len() { view.free -= list.len() } }
+        if r.get("members") is .Some(list) {
+            if view.free >= list.len() { view.free -= list.len() }
+            for i in 0..list.len() {
+                if list.at(i) is .Some(m) {
+                    if m.get("online") is .Some(flag) { if !(flag.as_bool() ?? false) { view.paused = true } }
+                    if m.get("user") is .Some(user) {
+                        if user.get("id") is .Some(id) {
+                            if id.as_u64() == .Some(me) {
+                                if m.get("seat") is .Some(n) { view.seat = n.as_u64() ?? 0 }
+                                if m.get("ready") is .Some(flag) { view.ready = flag.as_bool() ?? false }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if r.get("position") is .Some(p) {
+            view.playing = !p.is_null()
+            if p.get("turn") is .Some(t) { view.mine = !view.paused && t.as_u64() == .Some(view.seat) }
+        }
+        view.prompt = if view.paused { "等待掉线玩家重连" } else if view.mine { "轮到你了" } else if view.playing { "等待对方操作" } else if view.canStart { "好友已全部准备" } else if view.ready { "已准备，等待房主开局" } else if view.host { "等待好友入座并准备" } else { "确认房规后请准备" }
+        view.action = if view.host { "开始游戏" } else if view.ready { "取消准备" } else { "准备" }
+    }
+    std.json.encode(view)
+}

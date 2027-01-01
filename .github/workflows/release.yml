@@ -116,7 +116,9 @@ jobs:
           output="../dist/tabletalk-${TARGET}/tabletalk-${TARGET}"
           cd tabletalk-app
           blood build tabletalk.main --target "$TARGET" -o "$output"
-          cp -R assets README.md ../CHANGELOG.md ../doc "../dist/tabletalk-${TARGET}/"
+          cp -R assets README.md ../CHANGELOG.md "../dist/tabletalk-${TARGET}/"
+          git -C .. archive HEAD -- doc ':!doc/private' | tar -xf - -C "../dist/tabletalk-${TARGET}/"
+          test ! -e "../dist/tabletalk-${TARGET}/doc/private"
           cd ..
           tar -czf "tabletalk-${VERSION}-${TARGET}.tar.gz" -C dist "tabletalk-${TARGET}"
 
@@ -158,6 +160,14 @@ jobs:
           sudo apt-get install -y clang lld python3-pil
           /usr/bin/python3 tools/web.py
           node tools/web_test.cjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build standalone admin page
+        working-directory: tabletalk-admin
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
       - name: Package offline clients
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -166,10 +176,12 @@ jobs:
           bash tools/android.sh
           bash tools/macos.sh
           mkdir packages
+          cp tabletalk-admin/dist/index.html "packages/tabletalk-$VERSION-admin.html"
           cp dist/tabletalk.exe "packages/tabletalk-$VERSION-windows-x64.exe"
           cp dist/tabletalk-test.apk "packages/tabletalk-$VERSION-android-test.apk"
-          cp dist/web/index.html "packages/tabletalk-$VERSION-web.html"
-          cp dist/web/rules.wasm "packages/tabletalk-$VERSION-wasm32.wasm"
+          (cd dist/web && zip ../../packages/tabletalk-$VERSION-web.zip index.html tabletalk.wasm)
+          cp dist/web/offline.html "packages/tabletalk-$VERSION-web.html"
+          cp dist/web/tabletalk.wasm "packages/tabletalk-$VERSION-wasm32.wasm"
           cp dist/tabletalk-macos-arm64.zip "packages/tabletalk-$VERSION-macos-arm64.zip"
       - uses: actions/upload-artifact@v4
         with:
@@ -204,8 +216,12 @@ jobs:
       - name: Check server
         working-directory: tabletalk-server
         run: |
+          command -v sqlite3 || (sudo apt-get update && sudo apt-get install -y sqlite3)
           blood check
+          python3 ../tools/sync_rules.py --check
           blood test
+          blood build -o "$RUNNER_TEMP/social-test-bin"
+          python3 ../tools/social_test.py "$RUNNER_TEMP/social-test-bin"
       - name: Install ARM64 cross toolchain
         if: matrix.target == 'linux-arm64'
         shell: bash
@@ -274,6 +290,8 @@ jobs:
           test -s "artifacts/tabletalk-$TAG-linux-x64.tar.gz"
           test -s "artifacts/tabletalk-$TAG-android-test.apk"
           test -s "artifacts/tabletalk-$TAG-windows-x64.exe"
+          test -s "artifacts/tabletalk-$TAG-admin.html"
+          test -s "artifacts/tabletalk-$TAG-web.zip"
           test -s "artifacts/tabletalk-$TAG-web.html"
           test -s "artifacts/tabletalk-$TAG-wasm32.wasm"
           test -s "artifacts/tabletalk-$TAG-macos-arm64.zip"

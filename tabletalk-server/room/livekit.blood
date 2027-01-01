@@ -1,0 +1,68 @@
+namespace tabletalk_server
+
+struct MediaServer {
+    url: str = ""
+    key: str = ""
+    secret: str = ""
+    seconds: i64 = 0
+}
+
+fn configured(m: MediaServer) -> bool {
+    !m.url.is_empty() || !m.key.is_empty() || !m.secret.is_empty()
+}
+
+fn jwt_part(value: str) -> str {
+    std.enc.base64_str(std.bytes.of_str(value).view_of(),.UrlNoPad)
+}
+
+// Issue only a media grant. Both identities derive from server-side membership.
+fn media_ticket(m: MediaServer,r: Room,i: u64) -> str {
+    if r.status == "closed" || i >= r.size || r.seats[i] == 0 || !r.online[i] { return denied() }
+    if !configured(m) { return ok("{\"provider\":\"direct\"}") }
+    if m.key.is_empty() || m.secret.len() < 32 || !(m.url.starts_with("wss://") || m.url.starts_with("ws://127.0.0.1:") || m.url.starts_with("ws://localhost:")) {
+        return json_error("500 Internal Server Error","LiveKit 服务配置不完整，请联系房主")
+    }
+    let header = jwt_part("{\"alg\":\"HS256\",\"typ\":\"JWT\"}")
+    let room = "tt-${r.code}-${r.media_epoch}"
+    let grant = "{\"roomJoin\":true,\"room\":\"$room\",\"canPublish\":true,\"canSubscribe\":true,\"canPublishData\":false,\"canPublishSources\":[\"microphone\"]}"
+    let claims = jwt_part("{\"iss\":${std.json.encode(m.key)},\"sub\":\"player-${r.seats[i]}\",\"nbf\":${m.seconds-10},\"exp\":${m.seconds+120},\"video\":$grant}")
+    let input = "$header.$claims"
+    let signature = std.crypto.hmac_sha256(std.bytes.of_str(m.secret).view_of(),std.bytes.of_str(input).view_of())
+    let token = "$input.${std.enc.base64_str(signature,.UrlNoPad)}"
+    ok("{\"provider\":\"livekit\",\"url\":${std.json.encode(m.url)},\"token\":\"$token\",\"epoch\":${r.media_epoch}}")
+}
+
+test "media grant requires a live seat and complete configuration" {
+    let r = Room {code:"demo",game:"gomoku",owner:1,size:2,chips:100,limit:0}
+    let m = MediaServer {}
+    assert media_ticket(m,r,0).contains("403 Forbidden")
+    r.seats[0] = 1
+    r.online[0] = true
+    assert media_ticket(m,r,0).contains("\"provider\":\"direct\"")
+    m.url = "wss://media.example.invalid"
+    assert media_ticket(m,r,0).contains("500 Internal Server Error")
+    m.key = "demo"
+    m.secret = "0123456789abcdef0123456789abcdef"
+    let ticket = media_ticket(m,r,0)
+    assert ticket.contains("\"provider\":\"livekit\"") && !ticket.contains(m.secret)
+    assert media_ticket(m,r,1).contains("403 Forbidden")
+    r.status = "closed"
+    assert media_ticket(m,r,0).contains("403 Forbidden")
+}
+
+fn stop_media(m:MediaServer,name:str) -> bool needs { std.sys.Process } {
+    if !name.starts_with("tt-") { return false }
+    let base = if m.url.starts_with("wss://") { "https://${m.url[6..m.url.len()]}" }
+        else if m.url.starts_with("ws://127.0.0.1:") || m.url.starts_with("ws://localhost:") { "http://${m.url[5..m.url.len()]}" }
+        else { return false }
+    if base.ends_with("/") { base = base[0..base.len()-1] }
+    let header = jwt_part("{\"alg\":\"HS256\",\"typ\":\"JWT\"}")
+    let claims = jwt_part("{\"iss\":${std.json.encode(m.key)},\"exp\":${m.seconds+30},\"video\":{\"roomCreate\":true,\"room\":${std.json.encode(name)}}}")
+    let input = "$header.$claims"
+    let signature = std.crypto.hmac_sha256(std.bytes.of_str(m.secret).view_of(),std.bytes.of_str(input).view_of())
+    let token = "$input.${std.enc.base64_str(signature,.UrlNoPad)}"
+    let cmd = std.sys.command("curl")
+    cmd.args = ["-q","-sg","--max-time","3","-H","@-","-H","Content-Type: application/json","--data","{\"room\":${std.json.encode(name)}}","-w","\n%{http_code}","$base/twirp/livekit.RoomService/DeleteRoom"]
+    let result = pipe_input(cmd,"Authorization: Bearer $token\n") ?? return false
+    result.ends_with("\n200") || (result.ends_with("\n404") && json_string(result[0..result.len()-4],"code") == "not_found")
+}

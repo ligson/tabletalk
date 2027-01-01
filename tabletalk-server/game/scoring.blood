@@ -1,0 +1,72 @@
+namespace tabletalk_server
+
+fn pay_all(mut p: Position,recipient: u64,amount: i64) {
+    for j in 0..4u64 {
+        if j != recipient {
+            p.points[j] -= amount
+            p.points[recipient] += amount
+        }
+    }
+}
+
+// Hold the discard until every eligible winner has answered.
+fn finish_discard(mut p: Position) {
+    let count = 0u64
+    for i in 0..4u64 { if p.won[i] { count += 1 } }
+    let from = p.mj.seat
+    for i in 0..4u64 {
+        if !p.won[i] { continue }
+        let amount = if count == 1 && (i == 0 || from == 0) { 10i64 } else { 5i64 }
+        p.points[from] -= amount
+        p.points[i] += amount
+        p.winner = i
+    }
+}
+
+test "five point payments and multi-winner override" {
+    let p = Position {}
+    p.mj.seat = 1
+    p.won[0] = true
+    finish_discard(mut p)
+    assert p.points[0] == 10 && p.points[1] == -10
+    p.points = [0i64;4]
+    p.won[3] = true
+    finish_discard(mut p)
+    assert p.points[0] == 5 && p.points[3] == 5 && p.points[1] == -10
+    pay_all(mut p,2,10)
+    assert p.points[2] == 30 && p.points[1] == -20
+}
+
+test "both eligible players can claim a discard" {
+    let r = Room {code:"test",game:"mahjong",owner:1,size:4,chips:100,limit:0}
+    r.position.mj.hands[0].tiles[0] = 1
+    for k in 1..3u64 {
+        for t in 0..4u64 { r.position.mj.hands[k].tiles[5*k+t] = 3 }
+        r.position.mj.hands[k].tiles[0] = 1
+    }
+    assert play(mut r,0,"{\"action\":0}")
+    assert play(mut r,1,"{\"action\":70}")
+    assert r.position.winner == 4 && r.position.turn == 2
+    let pass = r.clone()
+    assert play(mut pass,2,"{\"action\":69}")
+    assert pass.position.points[1] == 10 && pass.position.points[0] == -10
+    assert play(mut r,2,"{\"action\":70}")
+    assert r.position.points[0] == -10 && r.position.points[1] == 5 && r.position.points[2] == 5
+}
+
+test "dealer and nondealer self draw and concealed kong" {
+    for i in 0..2u64 {
+        let r = Room {code:"test",game:"mahjong",owner:1,size:4,chips:100,limit:0}
+        r.position.turn = i
+        r.position.mj.seat = i
+        r.position.mj.drawn = 1
+        for t in 1..5u64 { r.position.mj.hands[i].tiles[t] = 3 }
+        r.position.mj.hands[i].tiles[0] = 2
+        let other = r.clone()
+        assert play(mut r,i,"{\"action\":70}")
+        assert r.position.points[i] == (if i == 0 { 60i64 } else { 30i64 })
+        other.position.mj.hands[i].tiles[1] = 4
+        assert play(mut other,i,"{\"action\":35}")
+        assert other.position.points[i] == 30 && other.position.points[3] == -10
+    }
+}

@@ -5,8 +5,12 @@ fn handle(mut incoming: ServerState, request: str) -> (ServerState, str) {
     let method = request_method(request)
     let path = request_path(request)
     if method == "OPTIONS" { return (state, json_response("200 OK", "{}")) }
+    if path.starts_with("/api/v1/admin/") {
+        let reply = admin_request(mut state,request,path,method)
+        return (state,reply)
+    }
     if method == "GET" && (path == "/healthz" || path == "/api/v1/healthz") {
-        return (state, json_response("200 OK", "{\"ok\":true,\"service\":\"tabletalk-server\",\"version\":\"0.1.0\"}"))
+        return (state, json_response("200 OK", "{\"ok\":true,\"service\":\"tabletalk-server\",\"version\":\"0.5.29\"}"))
     }
     if method == "GET" && path == "/api/v1/auth/captcha" {
         let captcha = captcha_question(state.next_captcha)
@@ -18,14 +22,23 @@ fn handle(mut incoming: ServerState, request: str) -> (ServerState, str) {
         let body = request_body(request)
         let name = json_string(body, "username")
         let email = json_string(body, "email")
+        let identifier = json_string(body, "identifier")
+        if name.is_empty() && email.is_empty() && !identifier.is_empty() {
+            if identifier.contains("@") { email = identifier } else { name = identifier }
+        }
         let password = json_string(body, "password")
         let captcha_id = json_string(body, "captchaId")
         let captcha_code = json_string(body, "captchaCode")
-        if !valid_identifier(name, email) || password.len() < 6 { return (state, json_error("400 Bad Request", "username or email is invalid")) }
+        if !name.is_empty() && !email.is_empty() { return (state, json_error("400 Bad Request", "username or email is invalid")) }
+        if name.is_empty() && email.is_empty() { return (state, json_error("400 Bad Request", "username or email is required")) }
+        if !name.is_empty() && !valid_username(name) { return (state, json_error("400 Bad Request", "username is invalid")) }
+        if !email.is_empty() && !valid_email(email) { return (state, json_error("400 Bad Request", "email is invalid")) }
+        if !valid_password(password) { return (state, json_error("400 Bad Request", "password is too short")) }
         if !captcha_is_valid(state.clone(), captcha_id, captcha_code) { return (state, json_error("400 Bad Request", "captcha is invalid or expired")) }
         if find_user_by_identifier(state.clone(), if name.is_empty() { email } else { name }).is_some() { return (state, json_error("409 Conflict", "username or email already exists")) }
         let id = state.next_user
-        let user = User { id, username: name, email, password, token: "tt_$id" }
+        let user = User { id, username: name, email, password:digest_password(password,state.nonce), salt:state.nonce.clone(), token:"" }
+        state.dirty = true
         state.users.push(user.clone())
         state.next_user += 1
         return (state, json_response("201 Created", user_json(user)))
@@ -41,55 +54,106 @@ fn handle(mut incoming: ServerState, request: str) -> (ServerState, str) {
         let captcha_code = json_string(body, "captchaCode")
         if !captcha_is_valid(state.clone(), captcha_id, captcha_code) { return (state, json_error("400 Bad Request", "captcha is invalid or expired")) }
         if find_user_by_identifier(state.clone(), login_identifier) is .Some(user) {
-            if user.password == password { return (state, json_response("200 OK", user_json(user))) }
+            if !user.password.is_empty() && user.password == digest_password(password,user.salt) {
+                if user.disabled { return (state,json_error("403 Forbidden","账号已停用，请联系管理员")) }
+                sweep(mut state)
+                state.users[user.id-1].token = state.nonce.clone()
+                state.users[user.id-1].seen = state.now
+                let data = user_json(state.users[user.id-1])
+                return (state,ok(data))
+            }
         }
         return (state, json_error("401 Unauthorized", "username or password is incorrect"))
     }
     let token = bearer(request)
-    if find_user_by_token(state.clone(), token) is .None { return (state, json_error("401 Unauthorized", "login required")) }
+    if token.is_empty() || find_user_by_token(state.clone(), token) is .None { return (state, json_error("401 Unauthorized", "login required")) }
     if method == "GET" && path == "/api/v1/me" {
         let user = find_user_by_token(state.clone(), token) ?? User { id: 0, username: "", email: "", password: "", token: "" }
         return (state, json_response("200 OK", user_json(user)))
     }
-    if method == "POST" && path == "/api/v1/rooms" {
-        let body = request_body(request)
-        let game = json_string(body, "game")
-        let selected_game = if game.is_empty() { "gomoku" } else { game }
-        let id = state.next_room
-        let room = Room { id, code: room_code(id), owner: (find_user_by_token(state.clone(), token) ?? User { id: 0, username: "", email: "", password: "", token: "" }).id, game: selected_game, status: "waiting", max_players: 4, players: 1, created_at: id }
-        state.rooms.push(room.clone())
-        state.next_room += 1
-        return (state, json_response("201 Created", room_json(room)))
-    }
-    if method == "GET" && path == "/api/v1/rooms" {
-        let body = "[]"
-        let first = true
-        for room in state.rooms.view_of() {
-            if !first { body.push(",") }
-            body.push(room_json(room.clone()))
-            first = false
+    if find_user_by_token(state,token) is .Some(user) {
+        sweep(mut state)
+        if method == "POST" && path == "/api/v1/auth/logout" {
+            state.users[user.id-1].token = ""
+            state.users[user.id-1].seen = if state.now > 15 { state.now-15 } else { 0 }
+            sweep(mut state)
+            return (state,ok("{}"))
         }
-        return (state, json_response("200 OK", "[$body]"))
+        state.users[user.id-1].seen = state.now
+        sweep(mut state)
+        let response = social(mut state,user.id,method,path,request_body(request))
+        return (state,response)
     }
-    (state, json_error("404 Not Found", "route not found"))
+    (state,denied())
 }
 
-fn serve_client(mut state: ServerState, move client: std.os.Fd) -> ServerState needs { std.sys.Net } fails { std.sys.IoError } {
+fn serve_client(mut state: ServerState, move client: std.os.Fd) -> ServerState needs { std.sys.Poll, std.sys.Clock, std.sys.Net,std.sys.Env,std.sys.Random,std.sys.Process,std.sys.Fs } fails { std.sys.IoError } {
     defer std.sys.Net.close_quiet(move client)
-    let buffer = std.bytes.Bytes.with_capacity(8192)
-    let _ = std.sys.Net.recv_upto(client, mut buffer, 8192)?
-    let request = decode_request(move buffer)
+    let poller = std.sys.Poll.open()?
+    let request = try { read_request(client, mut poller)? } catch { std.sys.IoError { .. } => "" }
+    std.sys.Poll.close(mut poller)?
+    if request.is_empty() {
+        std.sys.Net.send(client, json_error("400 Bad Request","请求格式错误或数据不完整"))?
+        return state.clone()
+    }
+    if serve_web(client,request)? { return state.clone() }
+    let entropy = try { std.sys.Random.bytes(32)? } catch { std.os.Errno { .. } => return state.clone() }
+    state.nonce = std.enc.hex_str(entropy.view_of())
+    state.seed = 0
+    for k in 0..4u64 { state.seed = state.seed*256+entropy[k].to_u64() }
+    state.media.seconds = std.sys.Clock.wall().ns/1000000000
+    state.now = std.sys.Clock.now()/1000000000+1
+    if request_path(request).ends_with("/start") || request_path(request).ends_with("/restart") {
+        state.shuffle = try { std.sys.Random.bytes(544)? } catch { std.os.Errno { .. } => return state.clone() }
+    }
     let result = handle(mut state, request)
-    std.sys.Net.send(client, result.1)?
+    result.0.shuffle = Vec.new()
+    if result.0.admin.digest != state.admin.digest && !persist_admin(result.0.admin) {
+        std.sys.Net.send(client,json_error("500 Internal Server Error","密码保存失败，请检查管理员凭据目录权限"))?
+        return state.clone()
+    }
+    if result.0.dirty {
+        if !save(result.0) {
+            std.sys.Net.send(client,json_error("500 Internal Server Error","数据库写入失败"))?
+            return state.clone()
+        }
+        result.0.dirty = false
+        if !result.0.close_media.is_empty() {
+            let stopped = stop_media(result.0.media,result.0.close_media)
+            if !stopped { result.1 = ok("{\"mediaClosed\":false}") }
+            result.0.close_media = ""
+        }
+    }
+    try { std.sys.Net.send(client,result.1)? } catch { std.sys.IoError { .. } => {} }
     result.0
 }
 
-pub fn main() -> u8 needs { std.sys.Net, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Poll, std.sys.Clock, std.sys.Net, std.sys.Stdio,std.sys.Env,std.sys.Random,std.sys.Process,std.sys.Fs } {
     let state = ServerState { users: Vec.new(), rooms: Vec.new(), next_user: 1, next_room: 1, captchas: Vec.new(), next_captcha: 1 }
-    let port = 8080u16
-    let listener = try { std.sys.Net.listen(std.sys.SocketAddr.localhost(port), std.sys.ListenOptions {})? } catch { std.sys.IoError { .. } => return 1 }
+    state.media = MediaServer {
+        url:std.sys.Env.var("LIVEKIT_URL") ?? "",
+        key:std.sys.Env.var("LIVEKIT_API_KEY") ?? "",
+        secret:std.sys.Env.var("LIVEKIT_API_SECRET") ?? ""
+    }
+    if std.sys.Env.var("TABLETALK_MEDIA_FILE") is .Some(file) {
+        let content = try { std.sys.Fs.read_text(file)? } catch { std.sys.IoError { .. } => return 1, std.Malformed { .. } => return 1 }
+        state.media.key = json_string(content,"key")
+        state.media.secret = json_string(content,"secret")
+        if state.media.key.is_empty() || state.media.secret.len()<32 || state.media.url.is_empty() { return 1 }
+    }
+    if std.sys.Env.var("TABLETALK_ADMIN_FILE") is .Some(file) {
+        let config = try { std.sys.Fs.read_text(file)? } catch { std.sys.IoError { .. } => return 1, std.Malformed { .. } => return 1 }
+        state.admin = Admin {name:json_string(config,"username"),salt:json_string(config,"salt"),digest:json_string(config,"digest")}
+        if state.admin.name.is_empty() || state.admin.salt.len()<32 || state.admin.digest.len()!=64 { return 1 }
+    }
+    if !restore(mut state) { std.sys.Stdio.eprintln("无法加载数据库，请检查 SQL 配置及数据库客户端"); return 1 }
+    let port = try { std.num.parse_u64(std.sys.Env.var("TABLETALK_PORT") ?? "8080")?.to_u16() } catch { std.Malformed { .. } => return 1, std.Overflow { .. } => return 1 }
+    if port == 0 { return 1 }
+    let public_bind = (std.sys.Env.var("TABLETALK_BIND_ALL") ?? "") == "1"
+    let addr = if public_bind { std.sys.SocketAddr.unspecified(port) } else { std.sys.SocketAddr.localhost(port) }
+    let listener = try { std.sys.Net.listen(addr, std.sys.ListenOptions {})? } catch { std.sys.IoError { .. } => return 1 }
     defer std.sys.Net.close_quiet(move listener)
-    std.sys.Stdio.eprintln("tabletalk-server listening on 127.0.0.1:$port")
+    std.sys.Stdio.eprintln("tabletalk-server listening on port $port")
     for _ in 0..1000000u64 {
         if accept_client(listener) is .Some(client) {
             let next = try { serve_client(mut state, move client)? } catch { std.sys.IoError { .. } => state }
@@ -110,11 +174,11 @@ test "register and protected room" {
     let state = ServerState { users: Vec.new(), rooms: Vec.new(), next_user: 1, next_room: 1, captchas: Vec.new(), next_captcha: 1 }
     let challenge = handle(mut state, "GET /api/v1/auth/captcha HTTP/1.1\r\n\r\n")
     let created = handle(mut challenge.0, "POST /api/v1/auth/register HTTP/1.1\r\n\r\n{\"username\":\"alice\",\"password\":\"secret1\",\"captchaId\":\"captcha_1\",\"captchaCode\":\"6\"}")
-    assert created.1.contains("tt_1")
+    assert created.1.contains("201 Created")
     let created_state = created.0
     let login = handle(mut created_state, "POST /api/v1/auth/login HTTP/1.1\r\n\r\n{\"identifier\":\"alice\",\"password\":\"secret1\",\"captchaId\":\"captcha_1\",\"captchaCode\":\"6\"}")
     assert login.1.contains("200 OK")
     let login_state = login.0
-    let room = handle(mut login_state, "POST /api/v1/rooms HTTP/1.1\r\nAuthorization: Bearer tt_1\r\n\r\n{\"game\":\"mahjong\"}")
+    let room = handle(mut login_state, "POST /api/v1/rooms HTTP/1.1\r\nAuthorization: Bearer test\r\n\r\n{\"game\":\"mahjong\"}")
     assert room.1.contains("mahjong")
 }

@@ -1,0 +1,70 @@
+namespace tabletalk_server
+
+fn body_length(head: str) -> Option<u64> {
+    let seen = false
+    let length = 0u64
+    for line in head.lines() {
+        let parts = line.split(":")
+        let key = parts.get_cloned(0) ?? ""
+        let bytes = std.bytes.Bytes.with_capacity(key.len())
+        bytes.push_str(key.trim())
+        if std.bytes.eq_ignore_ascii_case(bytes.view_of(),0,bytes.len(),"transfer-encoding") { return .None }
+        if std.bytes.eq_ignore_ascii_case(bytes.view_of(),0,bytes.len(),"content-length") {
+            if seen || parts.len() != 2 { return .None }
+            seen = true
+            let value = (parts.get_cloned(1) ?? "").trim()
+            if value.is_empty() { return .None }
+            for c in value.chars() {
+                if c < 48 || c > 57 { return .None }
+                length = length * 10 + c.to_u64() - 48
+                if length > 8192 { return .None }
+            }
+        }
+    }
+    if !seen && request_method(head) == "POST" { return .None }
+    .Some(length)
+}
+
+fn read_request(client: std.os.Fd, mut poller: std.sys.Poller) -> str needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError } {
+    std.sys.Poll.register_fd(mut poller, client.borrow(), std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))?
+    let events = Vec.new<std.sys.PollEvent>()
+    let buffer = std.bytes.Bytes.with_capacity(16384)
+    let expected = 0u64
+    let deadline = std.sys.Clock.now() + 5000000000
+    loop {
+        let now = std.sys.Clock.now()
+        if now >= deadline { return "" }
+        if std.sys.Poll.wait(mut poller, mut events, .Some(deadline-now))? == 0 { return "" }
+        let old = buffer.len()
+        let chunk = std.bytes.Bytes.with_capacity(8192)
+        if std.sys.Net.recv_upto(client, mut chunk, 8192)? == 0 { return "" }
+        if buffer.len() + chunk.len() > 16384 { return "" }
+        buffer.push_bytes(chunk.view_of())
+        if expected == 0 {
+            let data = buffer.view_of()
+            for i in old..data.len {
+                if i >= 3 && data[i-3] == 13 && data[i-2] == 10 && data[i-1] == 13 && data[i] == 10 {
+                    if i >= 8192 { return "" }
+                    let head = try { std.bytes.to_str(data[0..i+1])? } catch { std.Malformed { .. } => return "" }
+                    if body_length(head) is .Some(n) { expected = i+1+n } else { return "" }
+                    break
+                }
+            }
+            if expected == 0 && buffer.len() >= 8192 { return "" }
+        }
+        if expected > 0 && buffer.len() >= expected {
+            if buffer.len() != expected { return "" }
+            return decode_request(move buffer)
+        }
+    }
+}
+
+test "HTTP body framing is case insensitive and bounded" {
+    let head = "POST / HTTP/1.1\r\ncontent-length: 8\r\n\r\n"
+    assert body_length(head) is .Some(8)
+    assert body_length("POST / HTTP/1.1\r\n\r\n") is .None
+    assert body_length("POST / HTTP/1.1\r\nContent-Length: 2\r\ncontent-length: 2\r\n\r\n") is .None
+    assert body_length("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n") is .None
+    assert body_length("POST / HTTP/1.1\r\nContent-Length: 9000\r\n\r\n") is .None
+    assert body_length("POST / HTTP/1.1\r\nContent-Length: 7x\r\n\r\n") is .None
+}

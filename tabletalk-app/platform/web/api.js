@@ -1,6 +1,8 @@
 /* Online API adapter. Offline play never calls this module. */
+const tabletalkApiOrigin = window.TABLETALK_API_ORIGIN ||
+  ((location.protocol === "file:" || location.hostname === "127.0.0.1" || location.hostname === "localhost") ? "http://127.0.0.1:8080" : "");
 window.tabletalkApi = {
-  prefix: "/api/v1",
+  prefix: tabletalkApiOrigin + "/api/v1",
   envelope: async function (path, options) {
     const response = await fetch(this.prefix + path, Object.assign({
       headers: {"Accept": "application/json", "Content-Type": "application/json"}
@@ -13,24 +15,11 @@ window.tabletalkApi = {
     }
     return body;
   },
-  captcha: function () {
-    return this.envelope("/auth/captcha", {method: "GET"});
-  },
-  login: function (identifier, password, captchaId, captchaCode) {
-    return this.envelope("/auth/login", {
+  authenticate(path, account, password, captchaId, captchaCode) {
+    const field = path === "/auth/login" ? "identifier" : account.includes("@") ? "email" : "username";
+    return this.envelope(path, {
       method: "POST",
-      body: JSON.stringify({identifier: identifier, password: password,
-        captchaId: captchaId, captchaCode: captchaCode})
-    });
-  },
-  register: function (account, password, captchaId, captchaCode) {
-    const body = account.indexOf("@") >= 0 ? {email: account} : {username: account};
-    body.password = password;
-    body.captchaId = captchaId;
-    body.captchaCode = captchaCode;
-    return this.envelope("/auth/register", {
-      method: "POST",
-      body: JSON.stringify(body)
+      body: JSON.stringify({[field]:account,password,captchaId,captchaCode})
     });
   },
   rooms: function (token) {

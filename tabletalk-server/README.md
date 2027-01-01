@@ -17,7 +17,7 @@
 - 注册和登录都必须提交验证码
 - Blood 原生 TCP HTTP 服务循环
 
-当前版本使用 `repository/memory.blood` 内存 Repository，适合本地开发和接口联调。账号密码与房间在进程退出后清空，生产环境接入数据库前不能用于正式部署。
+服务端实现好友、邀请、准备、四种游戏裁定和房间结算。账号、好友及战绩经 repository/sql.blood 保存到 SQL 数据库，默认 SQLite。登录会话、邀请和对局仍在内存中。从私有可写目录运行。默认安装 sqlite3 命令行工具，外部数据库使用 psql 或 mysql。LiveKit 管理请求需要 curl 和 CA 证书。TABLETALK_WEB_ROOT 可指定仅含 index.html 和 tabletalk.wasm 的静态目录。请设置私有目录权限和 umask 077。生产部署前还需配置 HTTPS 反向代理、限流和会话安全策略。
 
 ## 启动
 
@@ -48,3 +48,7 @@ tabletalk-server/
 ```
 
 下一步会把内存实现替换为 Repository 接口，并增加事件序号、断线重连、权威规则验证和 WebSocket 推送。
+
+## 房间语音
+
+配置 LIVEKIT_URL、LIVEKIT_API_KEY、LIVEKIT_API_SECRET 可接入 LiveKit Cloud 或自托管媒体服务。凭据仅交给 Blood 进程，客户端通过房间接口获取短期入会令牌。公网 URL 使用 wss://，Secret 至少 32 字节。未配置时仅提供 WebRTC 直连。Linux 服务端压缩包不包含 LiveKit Server。

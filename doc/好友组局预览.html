@@ -1,0 +1,74 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>手谈 · 好友组局预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#1b5147,#082821 80%);min-height:100vh;color:#fff2d6;font:15px/1.6 system-ui}main{max-width:940px;margin:auto;padding:24px 16px}
+header,.line,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header{border-bottom:1px solid #fc93;padding-bottom:14px}b,h1,h2{font-family:serif}b{font-size:24px}h1{font-size:30px;margin:20px 0 4px}h2{margin:0 0 8px}small,p{color:#bbd4c9}p{margin:4px 0 18px}button,input{font:inherit;border-radius:9px;padding:8px 14px;border:1px solid #ffe4aa55;color:inherit;background:#ffffff08;cursor:pointer}input{width:98px;background:#fff9ec;color:#153931}button:hover:enabled{border-color:#ffdc95}button:disabled{opacity:.55;cursor:default}.gold{color:#382408;background:linear-gradient(#ffe1a4,#d9a455);font-weight:700}.layout{display:grid;grid-template-columns:1.2fr 1fr;gap:24px}.table{aspect-ratio:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);align-items:center;text-align:center;background:radial-gradient(#257660,#0b4e41);border:10px solid #91613a;box-shadow:inset 0 0 0 2px #d4af74,inset 0 0 35px #021c19;border-radius:32px;padding:3%}
+.seat{background:#082e28b3;border-radius:14px;padding:9px 1px}.seat strong,.seat span{display:block}.seat span{font-size:13px;color:#ffd388}.seat.ok span{color:#9cfdc6}.seat small{font-size:12px}.center{grid-area:2/2;text-align:center;color:#ffe6ae}.center b{display:block;font-size:28px}.panel{border-radius:20px;background:#06241f8c;padding:18px}.line{border-bottom:1px solid #ffe2b320;padding:10px 0}.line button{padding:6px 9px;font-size:14px}.line strong{margin-right:auto}.actions{display:flex;gap:5px;flex-wrap:wrap}footer{margin-top:18px}footer button{flex:1;padding:12px}#notice{color:#ffdc99;margin:12px 0;min-height:24px}#notice:empty{display:none}label{display:block;margin:12px 0} @media(max-width:690px){.layout{grid-template-columns:1fr;gap:15px}.table{max-width:430px;width:100%;margin:auto}.seat{font-size:14px}.center b{font-size:23px}main{padding:12px}h1{font-size:24px}}
+</style>
+<main><header><b>手谈　<small>TABLETALK</small></b><small>交互原型 · 仅本机模拟</small><button onclick="reset()">重新体验</button></header>
+<h1>好友麻将</h1><p id="summary"></p><div class="layout"><section><div class="table" id="table"></div><footer id="controls"></footer><div id="notice" role="status"></div></section><section class="panel" id="friends"></section></div></main>
+<script>
+const by=id=>document.getElementById(id),names=['阿青','小林','小雨','晓月'],pos=['2/3','1/2','2/1'],winds=['南','西','北'];
+let stage,seats,chips,added;
+function reset(){stage='create';seats=[];chips=100;added=false;draw()}
+function act(parent,label,fn,primary=false,disabled=false){
+ const b=document.createElement('button');b.textContent=label;b.className=primary?'gold':'';b.disabled=disabled;b.onclick=fn;parent.append(b)
+}
+function line(name){
+ const row=document.createElement('div');row.className='line';const title=document.createElement('strong');title.textContent=name;row.append(title);
+ const actions=document.createElement('div');actions.className='actions';row.append(actions);by('friends').append(row);return actions
+}
+function place(area,wind,name,state,ok){
+ const n=document.createElement('div');n.className='seat'+(ok?' ok':'');n.style.gridArea=area;
+ n.innerHTML='<small>'+wind+'</small><strong>'+name+'</strong><span>'+state+'</span>';by('table').append(n)
+}
+function free(){return [0,1,2].filter(i=>!seats[i])}
+function invite(id){if(free().length&&!seats.some(s=>s?.id===id))seats[free()[0]]={id,status:'邀请中'}}
+function unset(){for(const s of seats)if(s?.status==='已准备')s.status='未准备'}
+function count(status){return seats.filter(s=>s?.status===status).length}
+function start(){if((stage==='wait'||stage==='next')&&count('已准备')===3){stage='play';draw('开局条件已满足。原型演示到这里，不会实际发牌。')}}
+function draw(note=''){
+ const playing=stage==='play',creating=stage==='create',ready=count('已准备'),joined=ready+count('未准备'),panel=by('friends'),buttons=by('controls');
+ by('notice').textContent=note;buttons.replaceChildren();
+ by('summary').textContent='十三张 · 不吃，可碰杠胡 · 每人 '+chips+' 筹码 · 房内记分';
+ by('table').innerHTML='<div class="center"><b>'+(playing?'已开局':creating?'四人桌':ready+' / 3')+'</b>'+(creating?'待创建':playing?'模拟成功':'好友准备')+'</div>';
+ place('3/2','东','我',creating?'房主位':'房主',true);
+ for(let i=0;i<3;i++){const s=seats[i];place(pos[i],winds[i],s?names[s.id]:'空位',s?(playing?'对局中':s.status):'待邀请',s?.status==='已准备')}
+ if(playing){
+  panel.innerHTML='<h2>四人已到齐</h2><p>正式版将在这里由服务器发牌。可模拟本局结束，看看下一局如何重新准备。</p>';
+  act(panel,'模拟结算，回到等待桌',()=>{stage='next';unset();draw('原班人马再来一局，请三位好友重新准备。')},true);
+  return
+ }
+ if(creating||stage==='wait'){
+  panel.innerHTML='<h2>'+(creating?'创建房间':'已入座 '+(joined+1)+' / 4')+'</h2><label>每人初始筹码　<input id="chips" type="number" min="1" value="'+chips+'"></label>';
+  act(panel,creating?'创建麻将房':'更新房规',()=>{
+   const value=by('chips').valueAsNumber;
+   if(!Number.isSafeInteger(value)||value<1){by('notice').textContent='请输入正整数';return}
+   if(!creating&&value===chips)return;
+   chips=value;stage='wait';unset();seats=seats.map(s=>s?.status==='邀请中'?null:s);draw(creating?'房间已创建，可以邀请好友。':'房规已更新，旧邀请和准备已清除。')
+  },creating);
+  const h=document.createElement('h2');h.style.marginTop='18px';h.textContent='我的好友';panel.append(h);
+  const available=names.map((_,i)=>i).filter(i=>(i<3||added===true)&&!seats.some(s=>s?.id===i));
+  if(!creating&&free().length&&available.length)act(panel,'邀请前 '+Math.min(free().length,available.length)+' 位好友',()=>{available.slice(0,free().length).forEach(invite);draw()},true);
+  for(const id of available)act(line(names[id]),'邀请',()=>{invite(id);draw()},false,creating||!free().length);
+  if(added!==true)act(line('晓月 · TT1004'),added?'模拟对方同意':'申请加好友',()=>{added=added?true:'pending';draw(added===true?'晓月已成为好友。':'好友申请已发送。')})
+ }else panel.innerHTML='<h2>下一局 · 原班人马</h2>';
+ if(seats.some(Boolean)){
+  const h=document.createElement('h2');h.style.marginTop='18px';h.textContent='模拟好友操作';panel.append(h);
+  seats.forEach((s,i)=>{
+   if(!s)return;const row=line(names[s.id]);
+   if(s.status==='邀请中'){
+    act(row,'接受入座',()=>{s.status='未准备';draw()});
+    act(row,'婉拒',()=>{seats[i]=null;draw(names[s.id]+' 婉拒了邀请，可以邀请其他好友。')})
+   }else act(row,s.status==='已准备'?'取消准备':'准备',()=>{s.status=s.status==='已准备'?'未准备':'已准备';draw()},s.status!=='已准备')
+  })
+ }
+ if(!creating){
+  const pending=seats.filter(s=>s?.status==='未准备').map(s=>names[s.id]);
+  act(buttons,joined<3?'等待 '+(3-joined)+' 位好友入座':ready<3?'等'+pending.join('、')+'准备':'开始游戏',start,ready===3,ready!==3);
+  act(buttons,'解散房间',reset)
+ }
+}
+reset()
+</script></html>

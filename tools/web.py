@@ -1,5 +1,7 @@
 """Build the standalone offline client from the shared Blood rules."""
 import base64
+import os
+import re
 import json
 import shutil
 import subprocess
@@ -26,13 +28,14 @@ with tempfile.TemporaryDirectory() as tmp:
     version: "0.0.1"
     entry: "tabletalk.main"
     ffi: .Some { value: Ffi {
-        symbols: ["tt_step"]
+        symbols: ["tt_step", "tt_client"]
         common: Link { ld_flags: ["--export-memory"] }
     } }
 }
 """)
     subprocess.run([blood, "build", "tabletalk.main", "--target", "wasm32-unknown-unknown",
-                    "--emit", "cdylib", "-o", str(OUT / "rules.wasm")], cwd=tmp, check=True)
+                    "--emit", "cdylib", "-o", str(OUT / "tabletalk.wasm")], cwd=tmp, check=True)
+
 
 def encode(data):
     return base64.b64encode(data).decode("ascii")
@@ -68,15 +71,26 @@ def felt():
 
 media = {
     "felt": felt(),
-    "wasm": encode((OUT / "rules.wasm").read_bytes()),
+    "wasm_url": "tabletalk.wasm",
     "icon": encode((APP / "assets" / "brand" / "tabletalk-icon.svg").read_bytes()),
     "xq": atlas("xiangqi", [(1, 1000, 1104), (14, 104, 104)]),
     "mj": atlas("mahjong", [(34, 64, 92), (1, 1604, 784), (1, 52, 72)]),
     "sounds": [encode((APP / "assets" / (s + ".wav")).read_bytes()) if s else "" for s in sounds],
     "actions": actions,
 }
-page = (WEB / "index.html").read_text().replace("/*MEDIA*/", json.dumps(media))
+page = (WEB / "index.html").read_text()
+vendor = WEB / "vendor"
+sdk = (vendor / "livekit-client-2.26.3.umd.js").read_text().split("//# sourceMappingURL=")[0]
+license_text = (vendor / "livekit-client.LICENSE").read_text()
+page = page.replace("<script>", "<script>\n/*! LiveKit JS SDK 2.26.3\n" + license_text + "\n*/\n" + sdk + "\n</script>\n<script>", 1)
 page = page.replace("/*TABLE*/", (WEB / "table.css").read_text())
 page = page.replace("/*ICON*/", media["icon"])
-page = page.replace("/*APP*/", (WEB / "api.js").read_text() + "\n" + (WEB / "app.js").read_text() + "\n" + (WEB / "table.js").read_text())
-(OUT / "index.html").write_text(page, encoding="utf-8")
+page = page.replace("/*APP*/", (WEB / "api.js").read_text() + "\n" + (WEB / "auth.js").read_text() + "\n" + (WEB / "voice.js").read_text() + "\n" + (WEB / "social.js").read_text() + "\n" + (WEB / "app.js").read_text() + "\n" + (WEB / "table.js").read_text())
+origin = os.environ.get("TABLETALK_API_ORIGIN", "")
+if origin:
+    if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?", origin):
+        raise SystemExit("TABLETALK_API_ORIGIN must be an HTTPS origin")
+    page = page.replace("window.TABLETALK_API_ORIGIN ||", json.dumps(origin) + " ||")
+(OUT / "index.html").write_text(page.replace("/*MEDIA*/", json.dumps(media)), encoding="utf-8")
+media["wasm"] = encode((OUT / "tabletalk.wasm").read_bytes())
+(OUT / "offline.html").write_text(page.replace("/*MEDIA*/", json.dumps(media)), encoding="utf-8")

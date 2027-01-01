@@ -8,6 +8,8 @@ Desktop.ini
 # Blood 构建产物和本地运行文件
 tabletalk
 tabletalk-server/tabletalk-server
+tabletalk-app/tabletalk-local
+tabletalk-server/tabletalk-server-local
 *.exe
 *.app
 *.apk
@@ -18,6 +20,7 @@ tabletalk-server/tabletalk-server
 *.so
 *.dll
 build/
+.dev/
 dist/
 out/
 target/
@@ -66,3 +69,18 @@ release-notes.md
 *.db
 data/local/
 data/runtime/
+
+.tabletalk.sqlite3*
+.tabletalk-save-*.json
+
+# 仅限本机的部署记录与配置
+/doc/private/
+
+# 管理后台依赖
+node_modules/
+
+# 运行目录中的私有配置和备份
+**/config/admin.json
+**/config/media.json
+**/backups/
+**/config/admin/admin.json

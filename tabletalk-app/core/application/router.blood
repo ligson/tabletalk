@@ -1,0 +1,11 @@
+namespace tabletalk
+
+fn client_dispatch(input: [u8]) -> str {
+    let action = try { std.bytes.to_str(input)? } catch { std.Malformed { .. } => return "" }
+    if action.starts_with("social:") { return room_view(action[7..action.len()]) }
+    if action == "games" { return std.json.encode(games_menu()) }
+    if action == "levels" { return std.json.encode(difficulty_labels()) }
+    if action == "login" || action == "register" { return std.json.encode(auth_open(action == "register")) }
+    let event = try { std.json.decode<AuthEvent>(action)? } catch { std.json.Bad { .. } => return "" }
+    std.json.encode(auth_update(move event))
+}

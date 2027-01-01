@@ -1,0 +1,27 @@
+namespace tabletalk
+
+@derive(std.Json)
+struct GameEntry {
+    id: str
+    title: str
+    hint: str
+    first: str
+    dual: bool
+}
+
+fn games_menu() -> Vec<GameEntry> {
+    let games = Vec.new<GameEntry>()
+    games.push(GameEntry { id: "gomoku", title: "五子棋", hint: "人机 · 三档难度", first: "黑", dual: false })
+    games.push(GameEntry { id: "go", title: "围棋", hint: "19 路 · 人机 / 双人", first: "黑", dual: true })
+    games.push(GameEntry { id: "xiangqi", title: "中国象棋", hint: "人机 / 双人", first: "红", dual: true })
+    games.push(GameEntry { id: "mahjong", title: "麻将", hint: "十三张 · 不可吃", first: "", dual: false })
+    games
+}
+
+fn difficulty_labels() -> Vec<str> {
+    let names = Vec.new<str>()
+    names.push("简单")
+    names.push("中级")
+    names.push("困难")
+    names
+}

@@ -1,0 +1,20 @@
+namespace tabletalk
+
+fn account_edited(move value: str) -> Msg { .AccountEdited(move value) }
+
+fn draw_login(s: State, mut v: ui.View<Msg>) {
+    let t = ui.Theme.dark()
+    let bg = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x151b24u32, 1.0)), pad: ui.Insets.all(42.0) })
+    let title = v.style(ui.Style { font: ui.Font.sized(28.0, ui.FACE_SEMIBOLD), color: .Some(t.text) })
+    let sub = v.style(ui.Style { font: ui.Font.sized(14.0, ui.FACE_REGULAR), color: .Some(t.muted) })
+    v.col("root", ui.Box { h: .Fill, gap: 18.0, align: .Center, style: bg }) { mut v =>
+        v.text("title", "账号输入测试", title)
+        v.text("sub", "原生 UI 预览 · 仅验证格式，不会提交账号", sub)
+        v.col("fields", ui.Box { w: .Fixed(360.0), gap: 12.0 }) { mut v =>
+            v.field("account", "用户名或邮箱", s.account, ui.FieldSpec {}, account_edited)
+            let error = account_error(s.account.trim())
+            v.text("result", if error.is_empty() { "账号格式正确" } else { error }, sub)
+        }
+        v.button("back", "返回大厅", .Back)
+    }
+}

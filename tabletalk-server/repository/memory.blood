@@ -1,7 +1,11 @@
 namespace tabletalk_server
 
 // Development repository. It is intentionally replaceable by SQLite, PostgreSQL or MySQL adapters.
+@derive(std.Json)
 struct User {
+    disabled: bool = false
+    seen: u64 = 0
+    salt: str = ""
     id: u64
     username: str
     email: str
@@ -15,18 +19,18 @@ struct Captcha {
     answer: str
 }
 
-struct Room {
-    id: u64
-    code: str
-    owner: u64
-    game: str
-    status: str
-    max_players: u64
-    players: u64
-    created_at: u64
-}
 
 struct ServerState {
+    admin: Admin = Admin {}
+    close_media: str = ""
+    media: MediaServer = MediaServer {}
+    links: Vec<Link> = Vec.new()
+    records: Vec<Record> = Vec.new()
+    now: u64 = 1
+    nonce: str = "test"
+    seed: u64 = 1
+    shuffle: Vec<u8> = Vec.new()
+    dirty: bool = false
     users: Vec<User>
     rooms: Vec<Room>
     next_user: u64
@@ -50,11 +54,12 @@ fn find_user_by_identifier(state: ServerState, identifier: str) -> Option<User> 
 }
 
 fn captcha_is_valid(state: ServerState, id: str, answer: str) -> bool {
+    if id.is_empty() || answer.is_empty() { return false }
     for captcha in state.captchas { if captcha.id == id && captcha.answer == answer { return true } }
     false
 }
 
 fn find_user_by_token(state: ServerState, token: str) -> Option<User> {
-    for user in state.users { if user.token == token { return .Some(user.clone()) } }
+    for user in state.users { if !user.disabled && user.token == token { return .Some(user.clone()) } }
     .None
 }

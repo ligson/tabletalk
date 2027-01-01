@@ -1,0 +1,159 @@
+namespace tabletalk
+
+// Stateless host ABI: the host returns the previous state with the next event.
+// Passwords and verification answers are transient inputs only.
+@derive(std.Json)
+struct AuthState {
+    page: str
+    phase: str
+    challenge: str
+    title: str
+    lead: str
+    submit: str
+    confirm: bool
+    message: str
+    effect: str
+    session: str
+}
+
+@derive(std.Json)
+struct AuthEvent {
+    state: AuthState
+    action: str
+    account: str
+    password: str
+    confirm: str
+    answer: str
+    detail: str
+}
+
+fn auth_open(register: bool) -> AuthState {
+    AuthState {
+        page: if register { "register" } else { "login" },
+        phase: "loading", challenge: "", confirm: register,
+        title: if register { "加入手谈" } else { "欢迎回来" },
+        lead: if register { "注册一个账号，和熟人一起下棋打牌" } else { "使用用户名或邮箱登录手谈" },
+        submit: if register { "创建账号" } else { "登录" },
+        message: "", effect: "/auth/captcha", session: ""
+    }
+}
+
+fn username_rule() -> str { "用户名需为 3-32 位英文字母或数字，不能包含特殊符号" }
+
+fn account_error(account: str) -> str {
+    if account.is_empty() { return "请输入用户名或邮箱" }
+    if account.contains("@") {
+        let parts = account.split("@")
+        let domain = parts.get_cloned(1) ?? ""
+        if parts.len() != 2 || account.starts_with("@") || account.len() < 6 || account.contains(" ") || !domain.contains(".") || domain.starts_with(".") || domain.ends_with(".") || domain.contains("..") {
+            return "邮箱格式不正确，请输入有效邮箱"
+        }
+        return ""
+    }
+    let invalid = username_rule()
+    if account.len() < 3 || account.len() > 32 { return invalid }
+    for c in account.chars() {
+        if !((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)) { return invalid }
+    }
+    ""
+}
+
+fn auth_error(detail: str) -> str {
+    if detail == "username or email is required" { return "服务端未收到账号，请检查服务版本后重试" }
+    if detail == "username or email is invalid" { return "请只填写用户名或邮箱中的一项" }
+    if detail == "请求格式错误或数据不完整" { return "请求数据不完整，请重新提交" }
+    if detail.contains("already exists") { return "用户名或邮箱已存在" }
+    if detail.contains("captcha") { return "验证码错误或已过期，请换一张再试" }
+    if detail.contains("password is too short") { return "密码至少需要 6 位" }
+    if detail.contains("username or password") { return "账号或密码错误" }
+    if detail.contains("username is invalid") { return username_rule() }
+    if detail.contains("email is invalid") { return "邮箱格式不正确，请输入有效邮箱" }
+    if detail == "network" { return "连接失败，请检查网络后重试" }
+    "提交失败，请重试"
+}
+
+fn auth_update(move e: AuthEvent) -> AuthState {
+    let s = e.state
+    s.effect = ""
+    if e.action == "refresh" && s.phase != "sending" {
+        s.challenge = ""
+        s.message = ""
+        s.phase = "loading"
+        s.effect = "/auth/captcha"
+    } else if e.action == "loaded" && s.phase == "loading" {
+        s.challenge = e.detail
+        s.phase = "ready"
+        if s.challenge.is_empty() { s.message = "验证码加载失败，请换一张重试" }
+    } else if e.action == "submit" && s.phase == "ready" {
+        s.message = account_error(e.account)
+        if !s.message.is_empty() { return s }
+        let count = 0u64
+        for _ in e.password.chars() { count += 1 }
+        if count < 6 { s.message = "密码至少需要 6 位" }
+        else if s.confirm && e.password != e.confirm { s.message = "两次密码不一致" }
+        else if s.challenge.is_empty() { s.message = "请先加载图形验证码" }
+        else if e.answer.is_empty() { s.message = "请输入图形验证码答案" }
+        else {
+            s.phase = "sending"
+            s.effect = if s.confirm { "/auth/register" } else { "/auth/login" }
+        }
+    } else if e.action == "failed" && s.phase == "sending" {
+        s.phase = "ready"
+        s.message = auth_error(e.detail)
+    } else if e.action == "success" && s.phase == "sending" {
+        if s.confirm {
+            let next = auth_open(false)
+            next.message = "注册成功，请登录"
+            return next
+        }
+        if e.detail.is_empty() {
+            s.phase = "ready"
+            s.message = "登录凭据缺失，请重试"
+            return s
+        }
+        s.challenge = ""
+        s.phase = "signedIn"
+        s.page = "menu"
+        s.session = e.detail
+        s.effect = "menu"
+    }
+    s
+}
+
+test "auth form validates username password and confirmation in Blood" {
+    let state = auth_open(true)
+    let ready = auth_update(AuthEvent { state, action: "loaded", detail: "captcha-1", account: "", password: "", confirm: "", answer: "" })
+    assert ready.phase == "ready"
+    let invalid_name = auth_update(AuthEvent { state: ready.clone(), action: "submit", account: "admin_123", password: "secret1", confirm: "secret1", answer: "7", detail: "" })
+    assert invalid_name.message == username_rule()
+    let short_password = auth_update(AuthEvent { state: ready.clone(), action: "submit", account: "admin123", password: "short", confirm: "short", answer: "7", detail: "" })
+    assert short_password.message == "密码至少需要 6 位"
+    let mismatch = auth_update(AuthEvent { state: ready.clone(), action: "submit", account: "admin123", password: "secret1", confirm: "secret2", answer: "7", detail: "" })
+    assert mismatch.message == "两次密码不一致"
+    let accepted = auth_update(AuthEvent { state: ready, action: "submit", account: "admin123", password: "secret1", confirm: "secret1", answer: "7", detail: "" })
+    assert accepted.effect == "/auth/register"
+}
+
+test "auth errors are localized and password is not copied to state" {
+    let ready = auth_update(AuthEvent { state: auth_open(true), action: "loaded", detail: "captcha-1", account: "", password: "", confirm: "", answer: "" })
+    let pending = auth_update(AuthEvent { state: ready, action: "submit", account: "admin123", password: "secret1", confirm: "secret1", answer: "7", detail: "" })
+    let state = auth_update(AuthEvent { state: pending, action: "failed", detail: "username or email already exists", account: "admin123", password: "secret1", confirm: "secret1", answer: "" })
+    assert state.message == "用户名或邮箱已存在"
+    assert !std.json.encode(state).contains("secret1")
+}
+
+test "successful login transitions to menu and stores a session" {
+    let ready = auth_update(AuthEvent { state: auth_open(false), action: "loaded", detail: "captcha-2", account: "", password: "", confirm: "", answer: "" })
+    let pending = auth_update(AuthEvent { state: ready, action: "submit", account: "admin123", password: "secret1", confirm: "", answer: "7", detail: "" })
+    let signed = auth_update(AuthEvent { state: pending, action: "success", detail: "opaque", account: "", password: "", confirm: "", answer: "" })
+    assert signed.page == "menu"
+    assert signed.session.contains("opaque")
+}
+
+test "game menu catalogue comes from Blood" {
+    let games = games_menu()
+    assert games.len() == 4
+    assert games[0].id == "gomoku"
+    assert games[3].id == "mahjong"
+    assert difficulty_labels().len() == 3
+}

@@ -41,3 +41,16 @@ tabletalk 手谈是一个面向熟人好友的棋牌应用，使用 Blood 作为
 5. `doc/版本规划.md`
 6. `CHANGELOG.md`
 
+涉及部署、反向代理或语音排障时，如本机存在 `doc/private/deployment.md`，先阅读其中的链路、验证范围和回滚说明。环境专属信息只写入 `doc/private/`，不得提交、推送或打入发行包。
+
+
+## 本地调试
+
+- 日常启动和前端调试统一运行根目录的 `bash tools/dev.sh start`，macOS 默认打开与网页同源的桌面版。不要复制、临时改写脚本或单独启动第二个 APP。
+- 只有用户明确要求试验 Blood 原生 UI 时才使用 `bash tools/dev.sh preview-native`。结束后用统一启动命令切回。
+- 后端代码需要重新加载时使用 `bash tools/dev.sh restart`，重启会清空登录会话、邀请和房间，保留数据库中的账号、好友和战绩。使用 `bash tools/dev.sh status` 核对模式与进程。
+
+## 管理后台开发
+
+- 修改 `tabletalk-admin/` 前必须先读并遵循 `doc/管理后台.md` 的「前端目录与维护规则」。按菜单层级建立 views 子目录，区分页面专用组件与跨页共享组件，接口和状态逻辑分层。
+- App.vue 只负责全局配置与入口切换。禁止将业务页面、列表、抽屉、请求和轮询集中写回根组件。改动后在后台目录运行 `npm run build` 并回归相关菜单。

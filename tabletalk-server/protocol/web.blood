@@ -1,0 +1,21 @@
+namespace tabletalk_server
+
+fn serve_web(client:std.os.Fd, request:str) -> bool needs {std.sys.Env,std.sys.Fs,std.sys.Net} fails {std.sys.IoError} {
+    let method = request_method(request)
+    if method != "GET" && method != "HEAD" { return false }
+    let path = request_path(request).split("?").get_cloned(0) ?? ""
+    if path.starts_with("/api/") || path == "/healthz" { return false }
+    let root = std.sys.Env.var("TABLETALK_WEB_ROOT") ?? return false
+    let admin = (path == "/admin/" || path == "/admin") && std.sys.Env.var("TABLETALK_ADMIN_FILE").is_some()
+    let wasm = path == "/tabletalk.wasm"
+    if !admin && !wasm && path != "/" && path != "/index.html" {
+        std.sys.Net.send(client,response("404 Not Found","text/plain",""))?
+        return true
+    }
+    let file = if admin { "$root/admin.html" } else if wasm { "$root/tabletalk.wasm" } else { "$root/index.html" }
+    let mime = if wasm { "application/wasm" } else { "text/html; charset=utf-8" }
+    let data = std.sys.Fs.read(file)?
+    std.sys.Net.send(client,"HTTP/1.1 200 OK\r\nContent-Type: $mime\r\nContent-Length: ${data.len()}\r\nConnection: close\r\n\r\n")?
+    if method == "GET" { std.sys.Net.send(client,data.view_of())? }
+    true
+}

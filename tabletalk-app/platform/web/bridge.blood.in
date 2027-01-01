@@ -2,6 +2,17 @@ namespace tabletalk
 
 pub fn main() -> u8 { 0u8 }
 
+@export("tt_client")
+pub fn client(input: [u8], mut out: [u8]) -> u32 {
+    let value = client_dispatch(input)
+    if value.len() > out.len { return 0 }
+    let bytes = std.bytes.Bytes.with_capacity(value.len())
+    bytes.push_str(value)
+    let data = bytes.view_of()
+    for i in 0..data.len { out[i] = data[i] }
+    data.len.to_u32()
+}
+
 // Each call projects an independent position. The host owns both buffers.
 @export("tt_step")
 pub fn step(game: u32, seed: u32, input: [u8], mut out: [u8]) -> u32 {

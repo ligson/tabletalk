@@ -12,7 +12,7 @@ mkdir -p "$root/build" "$root/dist"
 work=$(mktemp -d "$root/build/apk.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/assets" "$work/classes"
-cp "$root/dist/web/index.html" "$work/assets/"
+cp "$root/dist/web/offline.html" "$work/assets/index.html"
 javac --release 8 -classpath "$jar" -d "$work/classes" platform/android/MainActivity.java
 "$tools/d8" --min-api 26 --lib "$jar" --output "$work" "$work"/classes/org/tabletalk/offline/*.class
 "$tools/aapt" package -f -M platform/android/AndroidManifest.xml -S platform/android/res -I "$jar" -A "$work/assets" \

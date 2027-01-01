@@ -1,0 +1,50 @@
+namespace tabletalk_server
+
+// Slots never change ownership. Wind indexes are used only inside the game.
+fn wind(r: Room,i: u64) -> u64 {
+    if r.game != "mahjong" { return i }
+    (r.rank[i]+4-(r.round-1)%4)%4
+}
+
+fn slot(r: Room,w: u64) -> u64 {
+    for i in 0..r.size { if wind(r,i) == w { return i } }
+    4
+}
+
+fn roll(mut r: Room,i: u64,seed: u64) -> str {
+    if r.game != "mahjong" || r.sorted || !present(r) || r.dice[i] != 0 { return conflict("请等待其他玩家掷骰") }
+    r.dice[i] = (seed%6+1)*10+(seed/6%6+1)
+    r.version += 1
+    for k in 0..4u64 { if r.dice[k] == 0 { return ok("{}") } }
+    let next = r.rank
+    for k in 0..4u64 {
+        for j in 0..4u64 {
+            if r.rank[k] == r.rank[j] && r.dice[j]/10+r.dice[j]%10 > r.dice[k]/10+r.dice[k]%10 { next[k] += 1 }
+        }
+    }
+    r.rank = next
+    r.sorted = true
+    for k in 0..4u64 {
+        for j in 0..4u64 {
+            if k != j && next[k] == next[j] { r.dice[k] = 0; r.sorted = false }
+        }
+    }
+    r.roll_round += 1
+    ok("{}")
+}
+
+test "tied players reroll within rank group and south deals next" {
+    let r = Room {code:"test",game:"mahjong",owner:1,size:4,chips:100,limit:0}
+    r.seats = [1u64,2u64,3u64,4u64]
+    r.online = [true;4]
+    assert roll(mut r,0,1).contains("200 OK")
+    assert roll(mut r,1,6).contains("200 OK")
+    assert roll(mut r,2,35).contains("200 OK")
+    assert roll(mut r,3,0).contains("200 OK")
+    assert !r.sorted && r.dice[0] == 0 && r.dice[1] == 0
+    assert roll(mut r,0,35).contains("200 OK")
+    assert roll(mut r,1,0).contains("200 OK")
+    assert r.sorted && wind(r,2) == 0 && wind(r,0) == 1 && wind(r,1) == 2 && wind(r,3) == 3
+    r.round += 1
+    assert wind(r,0) == 0 && wind(r,2) == 3
+}

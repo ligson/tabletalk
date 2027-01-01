@@ -1,0 +1,118 @@
+namespace tabletalk_server
+
+@derive(std.Json)
+struct Saved {
+    users: Vec<User>
+    links: Vec<Link>
+    records: Vec<Record>
+}
+
+// Send SQL and private HTTP headers over stdin, never as process arguments.
+fn pipe_input(cmd: std.sys.Command, input: str) -> Option<str> needs { std.sys.Process } {
+    let child = try { std.sys.spawn_stdin(cmd)? } catch { std.sys.IoError { .. } => return .None }
+    try { child.write_all(std.bytes.of_str(input).view_of())? } catch {
+        std.sys.IoError { .. } => { child.abort(); return .None }
+    }
+    let output = try { child.close()? } catch { std.sys.IoError { .. } => return .None }
+    if output.status is .Code(code) {
+        if code == 0 && !output.timed_out { return .Some {value:output.stdout} }
+    }
+    .None
+}
+
+fn db_client(url: str) -> Option<std.sys.Command> needs { std.sys.Env } {
+    if url.is_empty() {
+        let cmd = std.sys.command("sqlite3")
+        cmd.args = ["-batch","-bail","-init","/dev/null",".tabletalk.sqlite3"]
+        return .Some {value:cmd}
+    }
+    let pg = url.starts_with("postgresql://")
+    if !pg && !url.starts_with("mysql://") { return .None }
+    let parts = url.split("://")
+    let address = (parts.get_cloned(1) ?? "").split("/")
+    let login = (address.get_cloned(0) ?? "").split("@")
+    let db = address.get_cloned(1) ?? ""
+    if parts.len()!=2 || address.len()!=2 || login.len()!=2 || db.is_empty() || db.contains("?") || db.contains("=") { return .None }
+    let auth = login[0].split(":")
+    let host = login[1].split(":")
+    if auth.len()>2 || host.len()>2 || host[0].is_empty() { return .None }
+    let user = ""
+    let password = ""
+    try {
+        std.enc.push_percent_decode(mut user,auth[0])?
+        std.enc.push_percent_decode(mut password,auth.get_cloned(1) ?? "")?
+    } catch { std.Malformed { .. } => return .None }
+    let port = host.get_cloned(1) ?? (if pg { "5432" } else { "3306" })
+    let cmd = std.sys.command(if pg { "psql" } else { "mysql" })
+    let path = std.sys.Env.var("PATH") ?? "/usr/bin:/bin"
+    let credential = if pg { "PGPASSWORD=$password" } else { "MYSQL_PWD=$password" }
+    cmd.env = .Some {value:["PATH=$path",credential,"PGCLIENTENCODING=UTF8"]}
+    if pg {
+        cmd.args = ["-XqAtw","-v","ON_ERROR_STOP=1","-h",host[0].clone(),"-p",port,"-U",user,"-d",db]
+    } else {
+        cmd.args = ["--no-defaults","--batch","--raw","--skip-column-names","--default-character-set=utf8mb4","--host=${host[0]}","--port=$port","--user=$user","--database=$db"]
+    }
+    .Some {value:cmd}
+}
+
+fn restore(mut s: ServerState) -> bool needs { std.sys.Process,std.sys.Env } {
+    let url = std.sys.Env.var("TABLETALK_DATABASE_URL") ?? ""
+    let cmd = db_client(url) ?? return false
+    let sql = ""
+    for name in ["users","links","records"] {
+        sql.push("CREATE TABLE IF NOT EXISTS tt_${name} (id BIGINT PRIMARY KEY, payload TEXT NOT NULL);\n")
+    }
+    sql.push("BEGIN;\n")
+    for name in ["users","links","records"] {
+        sql.push("SELECT '$name'; SELECT payload FROM tt_${name} ORDER BY id;\n")
+    }
+    sql.push("COMMIT;\n")
+    let rows = pipe_input(cmd,sql) ?? return false
+    let json = "{"
+    let comma = false
+    for row in rows.lines() {
+        if row == "users" || row == "links" || row == "records" {
+            if row != "users" { json.push("],") }
+            json.push("\"$row\":[")
+            comma = false
+        } else if !row.is_empty() {
+            if comma { json.push(",") }
+            json.push(row)
+            comma = true
+        }
+    }
+    json.push("]}")
+    let data = try { std.json.decode<Saved>(json)? } catch { std.json.Bad { .. } => return false }
+    s.users = data.users
+    s.links = data.links
+    s.records = data.records
+    s.next_user = s.users.len()+1
+    true
+}
+
+fn insert_row(mut sql:str,url:str,name:str,id:u64,json:str) {
+    let hex = std.enc.hex_str(std.bytes.of_str(json).view_of())
+    let payload = if url.is_empty() { "CAST(X'$hex' AS TEXT)" } else if url.starts_with("mysql://") { "CONVERT(X'$hex' USING utf8mb4)" } else { "convert_from(decode('$hex','hex'),'UTF8')" }
+    sql.push("INSERT INTO tt_${name} VALUES ($id,$payload);\n")
+}
+
+fn save(s: ServerState) -> bool needs { std.sys.Process,std.sys.Env } {
+    let url = std.sys.Env.var("TABLETALK_DATABASE_URL") ?? ""
+    let cmd = db_client(url) ?? return false
+    let sql = "BEGIN;\nDELETE FROM tt_users;\nDELETE FROM tt_links;\nDELETE FROM tt_records;\n"
+    for i in 0..s.users.len() {
+        let user = s.users[i].clone()
+        user.token = ""
+        user.seen = 0
+        insert_row(mut sql,url,"users",i+1,std.json.encode(user))
+    }
+    for i in 0..s.links.len() { insert_row(mut sql,url,"links",i+1,std.json.encode(s.links[i])) }
+    for i in 0..s.records.len() { insert_row(mut sql,url,"records",i+1,std.json.encode(s.records[i])) }
+    sql.push("COMMIT;\n")
+    pipe_input(cmd,sql).is_some()
+}
+
+fn digest_password(password: str,salt: str) -> str {
+    let bytes = try { std.crypto.pbkdf2_hmac_sha256(std.bytes.of_str(password).view_of(),std.bytes.of_str(salt).view_of(),600000,32)? } catch { std.crypto.Pbkdf2Error.EmptyOutput => return "", std.crypto.Pbkdf2Error.InvalidIterations => return "", std.crypto.Pbkdf2Error.OutputTooLong => return "" }
+    std.enc.hex_str(bytes.view_of())
+}

@@ -5,7 +5,43 @@ const vm = require('node:vm');
 const html = fs.readFileSync('dist/web/index.html','utf8');
 const media = JSON.parse(html.split('const media=')[1].split(';\n')[0]);
 const engine = vm.runInNewContext('('+html.slice(html.indexOf('function engine('),html.indexOf('const app ='))+')');
-const step = engine(Buffer.from(media.wasm,'base64'));
+const bytes=fs.readFileSync('dist/web/tabletalk.wasm');
+assert.equal(media.wasm,undefined);
+const offline=fs.readFileSync('dist/web/offline.html','utf8');
+assert.deepEqual(Buffer.from(JSON.parse(offline.split('const media=')[1].split(';\n')[0]).wasm,'base64'),bytes);
+const step=engine(bytes);
+const auth=vm.runInNewContext('('+html.slice(html.indexOf('function clientBridge('),html.indexOf('function authScreen('))+')',{TextEncoder,TextDecoder})(step.exports);
+let state=auth('register');
+function send(action, fields={}){
+  state=auth({state,action,account:'admin123',password:'secret1',confirm:'secret1',answer:'5',detail:'',...fields});
+  assert.ok(!JSON.stringify(state).includes('secret1'));
+  return state;
+}
+assert.equal(state.effect,'/auth/captcha');
+send('loaded',{detail:'id'});
+assert.match(send('submit',{account:'bad-name'}).message,/用户名/);
+assert.match(send('submit',{account:'a@@b.com'}).message,/邮箱/);
+assert.match(send('submit',{password:'中文'}).message,/6/);
+assert.match(send('submit',{confirm:'x'}).message,/不一致/);
+assert.equal(send('submit').effect,'/auth/register');
+assert.equal(send('submit').effect,'');
+for(const [detail,message] of [
+  ['username or email is required',/服务端未收到账号/],
+  ['username or email is invalid',/只填写/],
+  ['请求格式错误或数据不完整',/数据不完整/],
+]){
+  assert.match(send('failed',{detail}).message,message);
+  assert.equal(state.page,'register');
+  assert.equal(send('submit').effect,'/auth/register');
+}
+assert.match(send('failed',{detail:'username or email already exists'}).message,/已存在/);
+assert.equal(send('submit',{account:'test@example.com'}).effect,'/auth/register');
+assert.equal(send('success').page,'login');
+send('loaded',{detail:'id2'});
+assert.equal(send('submit').effect,'/auth/login');
+assert.equal(send('success',{detail:'test-session'}).effect,'menu');
+assert.equal(state.session,'test-session');
+console.log('Blood auth states and offline parity passed');
 assert.equal(media.mj.length,36);
 assert.equal(media.xq.length,15);
 assert.ok(media.icon.length>100);
